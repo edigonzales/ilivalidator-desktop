@@ -66,7 +66,6 @@ src/main/java/ch/interlis/ilivalidatordesktop/
 | 2 | ✅ | Ergebnis-Tabs, Meldungstabelle, Logging-Optionen, Export |
 | 3 | ✅ | Repository-Dialog, Settings-Dialog, Referenzdaten, Persistenz |
 | 4 | ✅ | **Alle** Expertenoptionen, Runtime-Parameter, Basket-Umfang, Profile JSON |
-| 5 | ✅ | Werkzeuge: Repository prüfen, ilidata.xml erzeugen/aktualisieren (prozessbasiert) |
 | 6 | ⏳ | INI-Editor, i18n DE/EN, jpackage |
 
 ## Tests

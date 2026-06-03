@@ -7,7 +7,6 @@ import ch.interlis.ilivalidatordesktop.core.IlivalidatorFacade;
 import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
-import ch.interlis.ilivalidatordesktop.ui.tools.ToolsPanel;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import net.miginfocom.swing.MigLayout;
 
@@ -17,13 +16,9 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Main application window (Hauptfenster) with tabbed layout.
+ * Main application window (Hauptfenster).
  *
- * <p>Tabs:</p>
- * <ul>
- *   <li><b>Validierung</b> – main validation workflow</li>
- *   <li><b>Werkzeuge</b> – repository / ilidata tools (Phase 5)</li>
- * </ul>
+ * <p>Wires together all panels and drives validation via {@link IlivalidatorFacade}.</p>
  */
 public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener {
 
@@ -49,7 +44,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         runPanel = new RunPanel();
         resultPanel = new ResultPanel();
 
-        buildTabs();
+        buildContent();
         wireActions();
     }
 
@@ -73,37 +68,27 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         });
     }
 
-    private void buildTabs() {
+    private void buildContent() {
         setLayout(new BorderLayout());
 
-        // Header with title and buttons
         JPanel header = createHeaderPanel();
         add(header, BorderLayout.NORTH);
 
-        // TabbedPane
-        JTabbedPane tabs = new JTabbedPane();
-
-        // --- Validation tab ---
-        JPanel validationPanel = new JPanel(new MigLayout(
-            "insets 8 12 8 12, fillx, wrap", "[grow]", "[][][][][grow]"
+        JPanel content = new JPanel(new MigLayout(
+            "insets 8 12 8 12, fillx, wrap",
+            "[grow]",
+            "[][][][][grow]"
         ));
-        validationPanel.add(transferPanel, "cell 0 0, growx");
-        validationPanel.add(profilePanel, "cell 0 1, growx");
-        validationPanel.add(advancedPanel, "cell 0 2, growx, hidemode 2");
+
+        content.add(transferPanel, "cell 0 0, growx");
+        content.add(profilePanel, "cell 0 1, growx");
+        content.add(advancedPanel, "cell 0 2, growx, hidemode 2");
         advancedPanel.setVisible(false);
-        validationPanel.add(runPanel, "cell 0 3, growx");
-        validationPanel.add(resultPanel, "cell 0 4, grow, span 1");
+        content.add(runPanel, "cell 0 3, growx");
+        content.add(resultPanel, "cell 0 4, grow, span 1");
 
-        JScrollPane validationScroll = new JScrollPane(validationPanel);
-        tabs.addTab(UiText.get("tab.validation"), validationScroll);
+        add(new JScrollPane(content), BorderLayout.CENTER);
 
-        // --- Tools tab ---
-        ToolsPanel toolsPanel = new ToolsPanel();
-        tabs.addTab(UiText.get("tab.tools"), toolsPanel);
-
-        add(tabs, BorderLayout.CENTER);
-
-        // Status bar
         JLabel statusBar = new JLabel(UiText.get("status.ready"));
         statusBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         add(statusBar, BorderLayout.SOUTH);
