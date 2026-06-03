@@ -7,6 +7,7 @@ import ch.interlis.ilivalidatordesktop.core.IlivalidatorFacade;
 import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
+import ch.interlis.ilivalidatordesktop.ui.tools.ToolsPanel;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import net.miginfocom.swing.MigLayout;
 
@@ -16,9 +17,13 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Main application window (Hauptfenster).
+ * Main application window (Hauptfenster) with tabbed layout.
  *
- * <p>Wires together all panels and drives validation via {@link IlivalidatorFacade}.</p>
+ * <p>Tabs:</p>
+ * <ul>
+ *   <li><b>Validierung</b> – main validation workflow</li>
+ *   <li><b>Werkzeuge</b> – repository / ilidata tools (Phase 5)</li>
+ * </ul>
  */
 public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener {
 
@@ -44,7 +49,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         runPanel = new RunPanel();
         resultPanel = new ResultPanel();
 
-        buildContent();
+        buildTabs();
         wireActions();
     }
 
@@ -68,27 +73,37 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         });
     }
 
-    private void buildContent() {
+    private void buildTabs() {
         setLayout(new BorderLayout());
 
+        // Header with title and buttons
         JPanel header = createHeaderPanel();
         add(header, BorderLayout.NORTH);
 
-        JPanel content = new JPanel(new MigLayout(
-            "insets 8 12 8 12, fillx, wrap",
-            "[grow]",
-            "[][][][][grow]"
+        // TabbedPane
+        JTabbedPane tabs = new JTabbedPane();
+
+        // --- Validation tab ---
+        JPanel validationPanel = new JPanel(new MigLayout(
+            "insets 8 12 8 12, fillx, wrap", "[grow]", "[][][][][grow]"
         ));
-
-        content.add(transferPanel, "cell 0 0, growx");
-        content.add(profilePanel, "cell 0 1, growx");
-        content.add(advancedPanel, "cell 0 2, growx, hidemode 2");
+        validationPanel.add(transferPanel, "cell 0 0, growx");
+        validationPanel.add(profilePanel, "cell 0 1, growx");
+        validationPanel.add(advancedPanel, "cell 0 2, growx, hidemode 2");
         advancedPanel.setVisible(false);
-        content.add(runPanel, "cell 0 3, growx");
-        content.add(resultPanel, "cell 0 4, grow, span 1");
+        validationPanel.add(runPanel, "cell 0 3, growx");
+        validationPanel.add(resultPanel, "cell 0 4, grow, span 1");
 
-        add(new JScrollPane(content), BorderLayout.CENTER);
+        JScrollPane validationScroll = new JScrollPane(validationPanel);
+        tabs.addTab(UiText.get("tab.validation"), validationScroll);
 
+        // --- Tools tab ---
+        ToolsPanel toolsPanel = new ToolsPanel();
+        tabs.addTab(UiText.get("tab.tools"), toolsPanel);
+
+        add(tabs, BorderLayout.CENTER);
+
+        // Status bar
         JLabel statusBar = new JLabel(UiText.get("status.ready"));
         statusBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         add(statusBar, BorderLayout.SOUTH);
@@ -122,8 +137,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         runPanel.getValidateButton().addActionListener(e -> startValidation());
         runPanel.getShowOptionsButton().addActionListener(e -> toggleOptions());
         runPanel.getResetButton().addActionListener(e -> resetOptions());
-
-        // Profile save/load buttons
         runPanel.getSaveProfileButton().addActionListener(e -> saveProfile());
         runPanel.getLoadProfileButton().addActionListener(e -> loadProfile());
 
@@ -144,7 +157,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     }
 
     private void resetOptions() {
-        // Only reset GUI options, not global repositories/proxy
         advancedPanel.setReferenceData(new java.util.ArrayList<>());
         advancedPanel.setReferenceMappings(new java.util.ArrayList<>());
         advancedPanel.setValidationScope("");
@@ -195,34 +207,28 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         String models = profilePanel.getModels();
         profile.setModelNames(models.isBlank() ? null : Arrays.asList(models.split(";")));
 
-        // Reference data
         profile.setReferenceData(advancedPanel.getReferenceData());
         profile.setReferenceMappings(advancedPanel.getReferenceMappings());
         profile.setValidationScope(advancedPanel.getValidationScope());
         profile.setAllObjectsAccessible(advancedPanel.isAllObjectsAccessible());
 
-        // Checks
         profile.setForceTypeValidation(advancedPanel.isForceTypeValidation());
         profile.setDisableAreaValidation(advancedPanel.isDisableAreaValidation());
         profile.setDisableConstraintValidation(advancedPanel.isDisableConstraintValidation());
         profile.setMultiplicityOff(advancedPanel.isMultiplicityOff());
         profile.setSinglePass(advancedPanel.isSinglePass());
 
-        // Geometry
         profile.setSkipPolygonBuilding(advancedPanel.isSkipPolygonBuilding());
         profile.setAllowItfAreaHoles(advancedPanel.isAllowItfAreaHoles());
         profile.setSimpleBoundary(advancedPanel.isSimpleBoundary());
 
-        // Baskets
         profile.setMandatoryBaskets(advancedPanel.getMandatoryBaskets());
         profile.setOptionalBaskets(advancedPanel.getOptionalBaskets());
         profile.setBannedBaskets(advancedPanel.getBannedBaskets());
 
-        // Runtime
         profile.setRuntimeParameters(advancedPanel.getRuntimeParameters());
         profile.setPluginFolder(advancedPanel.getPluginFolder());
 
-        // Logging
         profile.setTextLogFile(advancedPanel.getTextLogFile());
         profile.setLogTime(advancedPanel.isLogTime());
         profile.setXtfLogFile(advancedPanel.getXtfLogFile());
@@ -230,7 +236,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         profile.setVerbose(advancedPanel.isVerbose());
         profile.setTrace(advancedPanel.isTrace());
 
-        // Global settings
         profile.setModelDirectories(AppPreferences.getRepositories());
         profile.setProxyHost(AppPreferences.getProxyHost());
         profile.setProxyPort(AppPreferences.getProxyPort());
@@ -281,7 +286,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         profilePanel.applyProfile(profile, advancedPanel);
 
-        // Show advanced options when profile loaded
         if (!optionsVisible) {
             toggleOptions();
         }
@@ -325,8 +329,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         }
 
         ValidationOptions options = new ValidationOptions();
-
-        // Profile
         options.configFile = profilePanel.getConfigFile();
         options.metaConfigFile = profilePanel.getMetaConfigFile();
         String models = profilePanel.getModels();
@@ -334,34 +336,28 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             options.modelNames = Arrays.asList(models.split(";"));
         }
 
-        // Reference data
         options.referenceData = advancedPanel.getReferenceData();
         options.referenceMappings = advancedPanel.getReferenceMappings();
         options.validationScope = advancedPanel.getValidationScope();
         options.allObjectsAccessible = advancedPanel.isAllObjectsAccessible();
 
-        // Checks
         options.forceTypeValidation = advancedPanel.isForceTypeValidation();
         options.disableAreaValidation = advancedPanel.isDisableAreaValidation();
         options.disableConstraintValidation = advancedPanel.isDisableConstraintValidation();
         options.multiplicityOff = advancedPanel.isMultiplicityOff();
         options.singlePass = advancedPanel.isSinglePass();
 
-        // Geometry
         options.skipPolygonBuilding = advancedPanel.isSkipPolygonBuilding();
         options.allowItfAreaHoles = advancedPanel.isAllowItfAreaHoles();
         options.simpleBoundary = advancedPanel.isSimpleBoundary();
 
-        // Baskets
         options.mandatoryBaskets = advancedPanel.getMandatoryBaskets();
         options.optionalBaskets = advancedPanel.getOptionalBaskets();
         options.bannedBaskets = advancedPanel.getBannedBaskets();
 
-        // Runtime
         options.runtimeParameters = advancedPanel.getRuntimeParameters();
         options.pluginFolder = advancedPanel.getPluginFolder();
 
-        // Logging
         options.textLogFile = advancedPanel.getTextLogFile();
         options.logTime = advancedPanel.isLogTime();
         options.xtfLogFile = advancedPanel.getXtfLogFile();
@@ -369,7 +365,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         options.verbose = advancedPanel.isVerbose();
         options.trace = advancedPanel.isTrace();
 
-        // Persisted global settings
         options.modelDirectories = AppPreferences.getRepositories();
         options.proxyHost = AppPreferences.getProxyHost();
         options.proxyPort = AppPreferences.getProxyPort();
