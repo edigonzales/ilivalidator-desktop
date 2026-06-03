@@ -10,26 +10,28 @@ import net.miginfocom.swing.MigLayout;
 import javax.swing.*;
 import java.awt.*;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 
 /**
  * Main application window (Hauptfenster).
  *
  * <p>Wires together {@link TransferFilesPanel}, {@link ProfilePanel},
- * {@link RunPanel}, and {@link ResultPanel} and drives validation via
- * {@link IlivalidatorFacade}.</p>
+ * {@link AdvancedOptionsPanel}, {@link RunPanel}, and {@link ResultPanel}
+ * and drives validation via {@link IlivalidatorFacade}.</p>
  */
 public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener {
 
     private static final int DEFAULT_WIDTH = 960;
-    private static final int DEFAULT_HEIGHT = 750;
+    private static final int DEFAULT_HEIGHT = 800;
 
     private final TransferFilesPanel transferPanel;
     private final ProfilePanel profilePanel;
+    private final AdvancedOptionsPanel advancedPanel;
     private final RunPanel runPanel;
     private final ResultPanel resultPanel;
     private final IlivalidatorFacade facade = new IlivalidatorFacade();
+
+    private boolean optionsVisible = false;
 
     public MainFrame() {
         super(UiText.get("app.title"));
@@ -37,6 +39,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         transferPanel = new TransferFilesPanel();
         profilePanel = new ProfilePanel();
+        advancedPanel = new AdvancedOptionsPanel();
         runPanel = new RunPanel();
         resultPanel = new ResultPanel();
 
@@ -67,11 +70,10 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         content.add(transferPanel, "cell 0 0, growx");
         content.add(profilePanel, "cell 0 1, growx");
-        content.add(runPanel, "cell 0 2, growx");
-        content.add(resultPanel, "cell 0 3, grow, span 1");
-
-        // Push result panel to fill remaining vertical space
-        content.add(new JPanel(), "cell 0 4, grow");
+        content.add(advancedPanel, "cell 0 2, growx, hidemode 2");
+        advancedPanel.setVisible(false);
+        content.add(runPanel, "cell 0 3, growx");
+        content.add(resultPanel, "cell 0 4, grow, span 1");
 
         add(new JScrollPane(content), BorderLayout.CENTER);
 
@@ -104,14 +106,27 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     }
 
     private void wireActions() {
-        // Validate button logic
+        // Validate button
         runPanel.getValidateButton().addActionListener(e -> startValidation());
+
+        // Show/Hide options
+        runPanel.getShowOptionsButton().addActionListener(e -> toggleOptions());
 
         // Enable validate button only when files are present
         transferPanel.setOnFilesChanged(files -> {
             runPanel.getValidateButton().setEnabled(!files.isEmpty());
         });
         runPanel.getValidateButton().setEnabled(false);
+    }
+
+    private void toggleOptions() {
+        optionsVisible = !optionsVisible;
+        advancedPanel.setVisible(optionsVisible);
+        runPanel.getShowOptionsButton().setText(
+            optionsVisible ? UiText.get("button.hideOptions") : UiText.get("button.showOptions")
+        );
+        revalidate();
+        repaint();
     }
 
     private void startValidation() {
@@ -134,6 +149,14 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             options.modelNames = Arrays.asList(models.split(";"));
         }
 
+        // Advanced options
+        options.textLogFile = advancedPanel.getTextLogFile();
+        options.logTime = advancedPanel.isLogTime();
+        options.xtfLogFile = advancedPanel.getXtfLogFile();
+        options.csvLogFile = advancedPanel.getCsvLogFile();
+        options.verbose = advancedPanel.isVerbose();
+        options.trace = advancedPanel.isTrace();
+
         try {
             facade.runValidation(new ValidationRunRequest(files, options), this);
         } catch (IllegalStateException ex) {
@@ -146,6 +169,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     public void onStarted() {
         SwingUtilities.invokeLater(() -> {
             runPanel.getValidateButton().setEnabled(false);
+            runPanel.getShowOptionsButton().setEnabled(false);
             resultPanel.setRunning();
         });
     }
@@ -160,6 +184,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         SwingUtilities.invokeLater(() -> {
             resultPanel.setResult(result);
             runPanel.getValidateButton().setEnabled(true);
+            runPanel.getShowOptionsButton().setEnabled(true);
         });
     }
 
@@ -168,6 +193,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         SwingUtilities.invokeLater(() -> {
             resultPanel.setError(exception.getMessage());
             runPanel.getValidateButton().setEnabled(true);
+            runPanel.getShowOptionsButton().setEnabled(true);
         });
     }
 

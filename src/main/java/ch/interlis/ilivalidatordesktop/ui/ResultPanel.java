@@ -10,12 +10,16 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Panel displaying validation results: status banner and raw log.
+ * Panel displaying validation results: status banner and tabbed content.
+ * Tabs: Overview | Messages | Raw Log.
  */
 public class ResultPanel extends JPanel {
 
     private final JLabel statusLabel;
-    private final JTextArea rawLogArea;
+    private final JTabbedPane tabbedPane;
+    private final OverviewPanel overviewPanel;
+    private final MessagesTablePanel messagesPanel;
+    private final RawLogPanel rawLogPanel;
 
     public ResultPanel() {
         super(new MigLayout("insets 8 8 8 8, fill, wrap", "[grow]", "[][][grow]"));
@@ -28,60 +32,75 @@ public class ResultPanel extends JPanel {
         statusLabel.setBackground(UIManager.getColor("Panel.background"));
         add(statusLabel, "cell 0 0, growx");
 
-        // --- Tab label ---
-        JLabel logLabel = new JLabel(UiText.get("result.rawlog"));
-        logLabel.setFont(logLabel.getFont().deriveFont(Font.BOLD, 12f));
-        add(logLabel, "cell 0 1");
+        // --- Tabbed results ---
+        tabbedPane = new JTabbedPane();
+        overviewPanel = new OverviewPanel();
+        messagesPanel = new MessagesTablePanel();
+        rawLogPanel = new RawLogPanel();
 
-        // --- Raw log text area ---
-        rawLogArea = new JTextArea();
-        rawLogArea.setEditable(false);
-        rawLogArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        rawLogArea.setLineWrap(true);
-        rawLogArea.setWrapStyleWord(true);
-        JScrollPane scroll = new JScrollPane(rawLogArea);
-        scroll.setPreferredSize(new Dimension(400, 200));
-        add(scroll, "cell 0 2, grow");
+        tabbedPane.addTab(UiText.get("tab.overview"), overviewPanel);
+        tabbedPane.addTab(UiText.get("tab.messages"), messagesPanel);
+        tabbedPane.addTab(UiText.get("tab.rawlog"), rawLogPanel);
+
+        add(tabbedPane, "cell 0 2, grow");
     }
 
     public void setRunning() {
-        statusLabel.setText("\u23f3 " + UiText.get("status.running"));
-        statusLabel.setForeground(UIManager.getColor("Label.foreground"));
-        statusLabel.setBackground(UIManager.getColor("Panel.background"));
-        rawLogArea.setText("");
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText("\u23f3 " + UiText.get("status.running"));
+            statusLabel.setForeground(UIManager.getColor("Label.foreground"));
+            statusLabel.setBackground(UIManager.getColor("Panel.background"));
+            overviewPanel.setRunning();
+            messagesPanel.clear();
+            rawLogPanel.clear();
+            tabbedPane.setSelectedIndex(0); // Show overview while running
+        });
     }
 
     public void setResult(ValidationRunResult result) {
-        String timestamp = result.finishedAt().atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        SwingUtilities.invokeLater(() -> {
+            String timestamp = result.finishedAt().atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
 
-        if (result.ok()) {
-            statusLabel.setText("\u2713 " + UiText.get("status.success")
-                + " | " + formatDuration(result.duration().toMillis())
-                + " | " + timestamp);
-            statusLabel.setForeground(new Color(0x2E7D32)); // green
-            statusLabel.setBackground(new Color(0xE8F5E9));
-        } else {
-            statusLabel.setText("\u2717 " + UiText.get("status.failed")
-                + " | " + formatDuration(result.duration().toMillis())
-                + " | " + timestamp);
-            statusLabel.setForeground(new Color(0xC62828)); // red
-            statusLabel.setBackground(new Color(0xFFEBEE));
-        }
-        rawLogArea.setText(result.rawLog());
-        rawLogArea.setCaretPosition(0);
+            long errors = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.ERROR).count();
+            long warnings = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.WARNING).count();
+
+            if (result.ok()) {
+                statusLabel.setText("\u2713 " + UiText.get("status.success")
+                    + " | " + errors + " Fehler, " + warnings + " Warnungen"
+                    + " | " + formatDuration(result.duration().toMillis())
+                    + " | " + timestamp);
+                statusLabel.setForeground(new Color(0x2E7D32)); // green
+                statusLabel.setBackground(new Color(0xE8F5E9));
+            } else {
+                statusLabel.setText("\u2717 " + UiText.get("status.failed")
+                    + " | " + errors + " Fehler, " + warnings + " Warnungen"
+                    + " | " + formatDuration(result.duration().toMillis())
+                    + " | " + timestamp);
+                statusLabel.setForeground(new Color(0xC62828)); // red
+                statusLabel.setBackground(new Color(0xFFEBEE));
+            }
+
+            overviewPanel.setResult(result);
+            messagesPanel.setMessages(result.messages());
+            rawLogPanel.setLog(result.rawLog());
+            tabbedPane.setSelectedIndex(0); // Overview first
+        });
     }
 
     public void setError(String message) {
-        statusLabel.setText("\u26a0 Fehler: " + message);
-        statusLabel.setForeground(Color.WHITE);
-        statusLabel.setBackground(new Color(0xD32F2F));
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText("\u26a0 Fehler: " + message);
+            statusLabel.setForeground(Color.WHITE);
+            statusLabel.setBackground(new Color(0xD32F2F));
+            overviewPanel.clear();
+            messagesPanel.clear();
+            rawLogPanel.clear();
+        });
     }
 
     private String formatDuration(long millis) {
-        if (millis < 1000) {
-            return millis + " ms";
-        }
+        if (millis < 1000) return millis + " ms";
         return String.format("%.1f s", millis / 1000.0);
     }
 }
