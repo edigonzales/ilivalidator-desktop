@@ -1,5 +1,8 @@
 package ch.interlis.ilivalidatordesktop.ui;
 
+import ch.interlis.ilivalidatordesktop.config.AppPreferences;
+import ch.interlis.ilivalidatordesktop.config.ProfileRepository;
+import ch.interlis.ilivalidatordesktop.config.ValidationProfile;
 import ch.interlis.ilivalidatordesktop.core.IlivalidatorFacade;
 import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
@@ -15,14 +18,12 @@ import java.util.List;
 /**
  * Main application window (Hauptfenster).
  *
- * <p>Wires together {@link TransferFilesPanel}, {@link ProfilePanel},
- * {@link AdvancedOptionsPanel}, {@link RunPanel}, and {@link ResultPanel}
- * and drives validation via {@link IlivalidatorFacade}.</p>
+ * <p>Wires together all panels and drives validation via {@link IlivalidatorFacade}.</p>
  */
 public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener {
 
     private static final int DEFAULT_WIDTH = 960;
-    private static final int DEFAULT_HEIGHT = 800;
+    private static final int DEFAULT_HEIGHT = 850;
 
     private final TransferFilesPanel transferPanel;
     private final ProfilePanel profilePanel;
@@ -49,19 +50,30 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
     private void initialize() {
         setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
-        setSize(DEFAULT_WIDTH, DEFAULT_HEIGHT);
+
+        int x = AppPreferences.getWindowX(50);
+        int y = AppPreferences.getWindowY(50);
+        int w = AppPreferences.getWindowWidth(DEFAULT_WIDTH);
+        int h = AppPreferences.getWindowHeight(DEFAULT_HEIGHT);
+        setBounds(x, y, w, h);
+
         setLocationRelativeTo(null);
-        setMinimumSize(new Dimension(720, 500));
+        setMinimumSize(new Dimension(720, 550));
+
+        addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent e) {
+                AppPreferences.saveWindowBounds(getX(), getY(), getWidth(), getHeight());
+            }
+        });
     }
 
     private void buildContent() {
         setLayout(new BorderLayout());
 
-        // --- Header ---
         JPanel header = createHeaderPanel();
         add(header, BorderLayout.NORTH);
 
-        // --- Main content area ---
         JPanel content = new JPanel(new MigLayout(
             "insets 8 12 8 12, fillx, wrap",
             "[grow]",
@@ -77,7 +89,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         add(new JScrollPane(content), BorderLayout.CENTER);
 
-        // --- Status bar ---
         JLabel statusBar = new JLabel(UiText.get("status.ready"));
         statusBar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
         add(statusBar, BorderLayout.SOUTH);
@@ -91,11 +102,13 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         panel.add(titleLabel, "cell 0 0");
 
         JButton reposButton = new JButton(UiText.get("button.repositories"));
-        reposButton.setEnabled(false); // Phase 3
+        reposButton.setToolTipText(UiText.get("tooltip.repositories"));
+        reposButton.addActionListener(e -> showRepositoryDialog());
         panel.add(reposButton, "cell 1 0");
 
         JButton settingsButton = new JButton(UiText.get("button.settings"));
-        settingsButton.setEnabled(false); // Phase 3
+        settingsButton.setToolTipText(UiText.get("tooltip.settings"));
+        settingsButton.addActionListener(e -> showSettingsDialog());
         panel.add(settingsButton, "cell 2 0");
 
         JButton aboutButton = new JButton(UiText.get("button.about"));
@@ -106,13 +119,14 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     }
 
     private void wireActions() {
-        // Validate button
         runPanel.getValidateButton().addActionListener(e -> startValidation());
-
-        // Show/Hide options
         runPanel.getShowOptionsButton().addActionListener(e -> toggleOptions());
+        runPanel.getResetButton().addActionListener(e -> resetOptions());
 
-        // Enable validate button only when files are present
+        // Profile save/load buttons
+        runPanel.getSaveProfileButton().addActionListener(e -> saveProfile());
+        runPanel.getLoadProfileButton().addActionListener(e -> loadProfile());
+
         transferPanel.setOnFilesChanged(files -> {
             runPanel.getValidateButton().setEnabled(!files.isEmpty());
         });
@@ -129,6 +143,177 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         repaint();
     }
 
+    private void resetOptions() {
+        // Only reset GUI options, not global repositories/proxy
+        advancedPanel.setReferenceData(new java.util.ArrayList<>());
+        advancedPanel.setReferenceMappings(new java.util.ArrayList<>());
+        advancedPanel.setValidationScope("");
+        advancedPanel.setAllObjectsAccessible(false);
+
+        advancedPanel.setForceTypeValidation(false);
+        advancedPanel.setDisableAreaValidation(false);
+        advancedPanel.setDisableConstraintValidation(false);
+        advancedPanel.setMultiplicityOff(false);
+        advancedPanel.setSinglePass(false);
+
+        advancedPanel.setSkipPolygonBuilding(false);
+        advancedPanel.setAllowItfAreaHoles(false);
+        advancedPanel.setSimpleBoundary(false);
+
+        advancedPanel.setMandatoryBaskets(new java.util.ArrayList<>());
+        advancedPanel.setOptionalBaskets(new java.util.ArrayList<>());
+        advancedPanel.setBannedBaskets(new java.util.ArrayList<>());
+
+        advancedPanel.setRuntimeParameters(null);
+        advancedPanel.setPluginFolder("");
+
+        advancedPanel.setTextLogFile("");
+        advancedPanel.setLogTime(false);
+        advancedPanel.setXtfLogFile("");
+        advancedPanel.setCsvLogFile("");
+        advancedPanel.setVerbose(false);
+        advancedPanel.setTrace(false);
+
+        profilePanel.setConfigFile("");
+        profilePanel.setMetaConfigFile("");
+        profilePanel.setModels("");
+    }
+
+    // --- Profile Save / Load ---
+
+    private void saveProfile() {
+        String name = JOptionPane.showInputDialog(this,
+            UiText.get("profile.savePrompt"),
+            "Mein Profil");
+        if (name == null || name.isBlank()) return;
+
+        ValidationProfile profile = new ValidationProfile();
+        profile.setName(name.trim());
+        profile.setConfigFile(profilePanel.getConfigFile());
+        profile.setMetaConfigFile(profilePanel.getMetaConfigFile());
+
+        String models = profilePanel.getModels();
+        profile.setModelNames(models.isBlank() ? null : Arrays.asList(models.split(";")));
+
+        // Reference data
+        profile.setReferenceData(advancedPanel.getReferenceData());
+        profile.setReferenceMappings(advancedPanel.getReferenceMappings());
+        profile.setValidationScope(advancedPanel.getValidationScope());
+        profile.setAllObjectsAccessible(advancedPanel.isAllObjectsAccessible());
+
+        // Checks
+        profile.setForceTypeValidation(advancedPanel.isForceTypeValidation());
+        profile.setDisableAreaValidation(advancedPanel.isDisableAreaValidation());
+        profile.setDisableConstraintValidation(advancedPanel.isDisableConstraintValidation());
+        profile.setMultiplicityOff(advancedPanel.isMultiplicityOff());
+        profile.setSinglePass(advancedPanel.isSinglePass());
+
+        // Geometry
+        profile.setSkipPolygonBuilding(advancedPanel.isSkipPolygonBuilding());
+        profile.setAllowItfAreaHoles(advancedPanel.isAllowItfAreaHoles());
+        profile.setSimpleBoundary(advancedPanel.isSimpleBoundary());
+
+        // Baskets
+        profile.setMandatoryBaskets(advancedPanel.getMandatoryBaskets());
+        profile.setOptionalBaskets(advancedPanel.getOptionalBaskets());
+        profile.setBannedBaskets(advancedPanel.getBannedBaskets());
+
+        // Runtime
+        profile.setRuntimeParameters(advancedPanel.getRuntimeParameters());
+        profile.setPluginFolder(advancedPanel.getPluginFolder());
+
+        // Logging
+        profile.setTextLogFile(advancedPanel.getTextLogFile());
+        profile.setLogTime(advancedPanel.isLogTime());
+        profile.setXtfLogFile(advancedPanel.getXtfLogFile());
+        profile.setCsvLogFile(advancedPanel.getCsvLogFile());
+        profile.setVerbose(advancedPanel.isVerbose());
+        profile.setTrace(advancedPanel.isTrace());
+
+        // Global settings
+        profile.setModelDirectories(AppPreferences.getRepositories());
+        profile.setProxyHost(AppPreferences.getProxyHost());
+        profile.setProxyPort(AppPreferences.getProxyPort());
+
+        try {
+            ProfileRepository.save(profile);
+            JOptionPane.showMessageDialog(this,
+                UiText.get("profile.saved") + ": " + name,
+                UiText.get("dialog.about.title"),
+                JOptionPane.INFORMATION_MESSAGE);
+            profilePanel.refreshProfileList();
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                "Fehler beim Speichern: " + ex.getMessage(),
+                UiText.get("error.title"),
+                JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void loadProfile() {
+        List<String> profiles = ProfileRepository.list();
+        if (profiles.isEmpty()) {
+            JOptionPane.showMessageDialog(this,
+                "Keine gespeicherten Profile vorhanden.",
+                UiText.get("error.title"),
+                JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+
+        String selected = (String) JOptionPane.showInputDialog(this,
+            "Profil ausw\u00e4hlen:",
+            UiText.get("button.load"),
+            JOptionPane.QUESTION_MESSAGE,
+            null,
+            profiles.toArray(),
+            profiles.get(0));
+
+        if (selected == null) return;
+
+        ValidationProfile profile = ProfileRepository.load(selected);
+        if (profile == null) {
+            JOptionPane.showMessageDialog(this,
+                "Profil nicht gefunden.",
+                UiText.get("error.title"),
+                JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        profilePanel.applyProfile(profile, advancedPanel);
+
+        // Show advanced options when profile loaded
+        if (!optionsVisible) {
+            toggleOptions();
+        }
+
+        JOptionPane.showMessageDialog(this,
+            UiText.get("profile.loaded") + ": " + selected,
+            UiText.get("dialog.about.title"),
+            JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    // --- Dialogs ---
+
+    private void showRepositoryDialog() {
+        RepositoryDialog dialog = new RepositoryDialog(this);
+        dialog.setVisible(true);
+        if (dialog.isSaved()) {
+            AppPreferences.saveRepositories(dialog.getRepositories());
+        }
+    }
+
+    private void showSettingsDialog() {
+        SettingsDialog dialog = new SettingsDialog(this);
+        dialog.setVisible(true);
+    }
+
+    private void showAboutDialog() {
+        AboutDialog dialog = new AboutDialog(this);
+        dialog.setVisible(true);
+    }
+
+    // --- Validation ---
+
     private void startValidation() {
         List<String> files = transferPanel.getFiles();
         if (files.isEmpty()) {
@@ -139,23 +324,58 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             return;
         }
 
-        // Build options from UI
         ValidationOptions options = new ValidationOptions();
+
+        // Profile
         options.configFile = profilePanel.getConfigFile();
         options.metaConfigFile = profilePanel.getMetaConfigFile();
-
         String models = profilePanel.getModels();
         if (!models.isBlank()) {
             options.modelNames = Arrays.asList(models.split(";"));
         }
 
-        // Advanced options
+        // Reference data
+        options.referenceData = advancedPanel.getReferenceData();
+        options.referenceMappings = advancedPanel.getReferenceMappings();
+        options.validationScope = advancedPanel.getValidationScope();
+        options.allObjectsAccessible = advancedPanel.isAllObjectsAccessible();
+
+        // Checks
+        options.forceTypeValidation = advancedPanel.isForceTypeValidation();
+        options.disableAreaValidation = advancedPanel.isDisableAreaValidation();
+        options.disableConstraintValidation = advancedPanel.isDisableConstraintValidation();
+        options.multiplicityOff = advancedPanel.isMultiplicityOff();
+        options.singlePass = advancedPanel.isSinglePass();
+
+        // Geometry
+        options.skipPolygonBuilding = advancedPanel.isSkipPolygonBuilding();
+        options.allowItfAreaHoles = advancedPanel.isAllowItfAreaHoles();
+        options.simpleBoundary = advancedPanel.isSimpleBoundary();
+
+        // Baskets
+        options.mandatoryBaskets = advancedPanel.getMandatoryBaskets();
+        options.optionalBaskets = advancedPanel.getOptionalBaskets();
+        options.bannedBaskets = advancedPanel.getBannedBaskets();
+
+        // Runtime
+        options.runtimeParameters = advancedPanel.getRuntimeParameters();
+        options.pluginFolder = advancedPanel.getPluginFolder();
+
+        // Logging
         options.textLogFile = advancedPanel.getTextLogFile();
         options.logTime = advancedPanel.isLogTime();
         options.xtfLogFile = advancedPanel.getXtfLogFile();
         options.csvLogFile = advancedPanel.getCsvLogFile();
         options.verbose = advancedPanel.isVerbose();
         options.trace = advancedPanel.isTrace();
+
+        // Persisted global settings
+        options.modelDirectories = AppPreferences.getRepositories();
+        options.proxyHost = AppPreferences.getProxyHost();
+        options.proxyPort = AppPreferences.getProxyPort();
+        if (options.pluginFolder.isBlank()) {
+            options.pluginFolder = AppPreferences.getPluginFolder();
+        }
 
         try {
             facade.runValidation(new ValidationRunRequest(files, options), this);
@@ -165,19 +385,21 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         }
     }
 
+    // --- IlivalidatorFacade.RunListener ---
+
     @Override
     public void onStarted() {
         SwingUtilities.invokeLater(() -> {
             runPanel.getValidateButton().setEnabled(false);
             runPanel.getShowOptionsButton().setEnabled(false);
+            runPanel.getSaveProfileButton().setEnabled(false);
+            runPanel.getLoadProfileButton().setEnabled(false);
             resultPanel.setRunning();
         });
     }
 
     @Override
-    public void onProgress(String status) {
-        // Could update a progress label here
-    }
+    public void onProgress(String status) {}
 
     @Override
     public void onCompleted(ValidationRunResult result) {
@@ -185,6 +407,8 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             resultPanel.setResult(result);
             runPanel.getValidateButton().setEnabled(true);
             runPanel.getShowOptionsButton().setEnabled(true);
+            runPanel.getSaveProfileButton().setEnabled(true);
+            runPanel.getLoadProfileButton().setEnabled(true);
         });
     }
 
@@ -194,11 +418,8 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             resultPanel.setError(exception.getMessage());
             runPanel.getValidateButton().setEnabled(true);
             runPanel.getShowOptionsButton().setEnabled(true);
+            runPanel.getSaveProfileButton().setEnabled(true);
+            runPanel.getLoadProfileButton().setEnabled(true);
         });
-    }
-
-    private void showAboutDialog() {
-        AboutDialog dialog = new AboutDialog(this);
-        dialog.setVisible(true);
     }
 }

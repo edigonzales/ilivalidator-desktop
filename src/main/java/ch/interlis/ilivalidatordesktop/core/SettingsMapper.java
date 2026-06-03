@@ -10,9 +10,8 @@ import java.util.stream.Collectors;
 /**
  * Central translator from GUI {@link ValidationOptions} to ilivalidator {@link Settings}.
  *
- * <p>Maps every CLI option to its corresponding {@code Validator.SETTING_*} constant
- * or literal string key. Boolean options are only set when active, preserving
- * ilivalidator defaults.</p>
+ * <p>Maps every CLI option to its corresponding string key.
+ * Boolean options are only set when active, preserving ilivalidator defaults.</p>
  */
 public final class SettingsMapper {
 
@@ -55,6 +54,9 @@ public final class SettingsMapper {
         if (opts.multiplicityOff) {
             s.setValue("org.interlis2.validator.multiplicity", ValidationConfig.OFF);
         }
+        if (opts.singlePass) {
+            s.setValue("org.interlis2.validator.singlePass", "true");
+        }
 
         // --- ITF / XTF / Geometry ---
         if (opts.allowItfAreaHoles) {
@@ -64,8 +66,7 @@ public final class SettingsMapper {
             s.setValue("org.interlis2.validator.simpleBoundary", "true");
         }
         if (opts.skipPolygonBuilding) {
-            s.setValue("ch.interlis.iox_j.validator.doItfLineTables",
-                "do");
+            s.setValue("ch.interlis.iox_j.validator.doItfLineTables", "do");
         }
 
         // --- Scope ---
