@@ -1,0 +1,51 @@
+plugins {
+    id 'application'
+    id 'java'
+}
+
+group = 'ch.interlis'
+version = '0.1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://jars.interlis.ch' }
+}
+
+dependencies {
+    implementation 'com.formdev:flatlaf:3.5.4'
+    implementation 'com.miglayout:miglayout-swing:11.4.2'
+    implementation 'ch.interlis:ilivalidator:1.15.0'
+    implementation 'ch.ehi:ehibasics:1.4.1'
+    implementation 'ch.interlis:iox-api:1.0.4'
+    implementation 'ch.interlis:iox-ili:1.24.4'
+    implementation 'ch.interlis:ili2c-tool:5.6.8'
+    implementation 'ch.interlis:ili2c-core:5.6.8'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+application {
+    mainClass = 'ch.interlis.ilivalidatordesktop.App'
+    applicationDefaultJvmArgs = [
+        '-Djava.awt.headless=false',
+        '--enable-native-access=ALL-UNNAMED'
+    ]
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+tasks.named('run', JavaExec) {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+        jvmArgs '-Dapple.awt.application.appearance=system'
+    }
+}
