@@ -16,12 +16,17 @@ import java.util.List;
  *
  * <p>Supports local folders, HTTP(S) URLs, and placeholders
  * like {@code %ITF_DIR} and {@code %JAR_DIR}.</p>
+ *
+ * <p>Phase 5: Added move-up/down and proxy settings per spec.</p>
  */
 public class RepositoryDialog extends JDialog {
 
     private final DefaultListModel<String> listModel = new DefaultListModel<>();
     private JList<String> repoList;
     private boolean saved = false;
+
+    private final JTextField proxyHostField = new JTextField(20);
+    private final JTextField proxyPortField = new JTextField(6);
 
     public RepositoryDialog(Frame owner) {
         super(owner, UiText.get("dialog.repositories.title"), true);
@@ -30,8 +35,12 @@ public class RepositoryDialog extends JDialog {
 
     private void initialize() {
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        setSize(560, 460);
+        setMinimumSize(new Dimension(480, 380));
+        setLocationRelativeTo(getOwner());
+
         JPanel panel = new JPanel(new MigLayout("insets 16 16 16 16, fill, wrap",
-            "[grow][]", "[][grow][][]"));
+            "[grow][]", "[][grow][][][]"));
 
         // Info label
         JLabel info = new JLabel(UiText.get("dialog.repositories.info"));
@@ -40,13 +49,13 @@ public class RepositoryDialog extends JDialog {
 
         // List
         repoList = new JList<>(listModel);
-        repoList.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
+        repoList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         repoList.setVisibleRowCount(6);
         JScrollPane scroll = new JScrollPane(repoList);
         panel.add(scroll, "cell 0 1, grow");
 
         // Buttons right of list
-        JPanel buttonPanel = new JPanel(new MigLayout("wrap", "[fill]", "[][][][]"));
+        JPanel buttonPanel = new JPanel(new MigLayout("wrap", "[fill]", "[][][][][][]"));
         JButton addButton = new JButton(UiText.get("button.add"));
         addButton.addActionListener(e -> addRepository());
         buttonPanel.add(addButton, "cell 0 0");
@@ -59,9 +68,17 @@ public class RepositoryDialog extends JDialog {
         removeButton.addActionListener(e -> removeSelected());
         buttonPanel.add(removeButton, "cell 0 2");
 
+        JButton upButton = new JButton(UiText.get("button.up"));
+        upButton.addActionListener(e -> moveUp());
+        buttonPanel.add(upButton, "cell 0 3");
+
+        JButton downButton = new JButton(UiText.get("button.down"));
+        downButton.addActionListener(e -> moveDown());
+        buttonPanel.add(downButton, "cell 0 4");
+
         JButton defaultsButton = new JButton(UiText.get("button.defaults"));
         defaultsButton.addActionListener(e -> loadDefaults());
-        buttonPanel.add(defaultsButton, "cell 0 3");
+        buttonPanel.add(defaultsButton, "cell 0 5");
 
         panel.add(buttonPanel, "cell 1 1, aligny top");
 
@@ -70,24 +87,33 @@ public class RepositoryDialog extends JDialog {
         hint.setFont(hint.getFont().deriveFont(Font.ITALIC, 11f));
         panel.add(hint, "cell 0 2, span 2, wrap");
 
+        // Proxy section
+        JPanel proxyPanel = new JPanel(new MigLayout("insets 8 0 0 0, fillx, wrap",
+            "[][grow][][grow]", "[]"));
+        proxyPanel.setBorder(BorderFactory.createTitledBorder(UiText.get("settings.proxy")));
+        proxyPanel.add(new JLabel(UiText.get("settings.proxyHost")), "cell 0 0");
+        proxyPanel.add(proxyHostField, "cell 1 0, growx");
+        proxyPanel.add(new JLabel(UiText.get("settings.proxyPort")), "cell 2 0");
+        proxyPanel.add(proxyPortField, "cell 3 0");
+        panel.add(proxyPanel, "cell 0 3, span 2, growx");
+
         // OK / Cancel
-        JButton okButton = new JButton("OK");
+        JPanel bottom = new JPanel(new MigLayout("insets 8 0 0 0, fillx", "[grow][][]", "[]"));
+        bottom.add(new JPanel(), "cell 0 0"); // spacer
+
+        JButton okButton = new JButton(UiText.get("button.ok"));
         okButton.addActionListener(e -> {
             saved = true;
             dispose();
         });
+        bottom.add(okButton, "cell 1 0");
+
         JButton cancelButton = new JButton(UiText.get("button.cancel"));
         cancelButton.addActionListener(e -> dispose());
-
-        JPanel bottom = new JPanel(new MigLayout("insets 8 0 0 0, fillx", "[grow][][]", "[]"));
-        bottom.add(new JPanel(), "cell 0 0"); // spacer
-        bottom.add(okButton, "cell 1 0");
         bottom.add(cancelButton, "cell 2 0");
-        panel.add(bottom, "cell 0 3, span 2, growx");
+        panel.add(bottom, "cell 0 4, span 2, growx");
 
         setContentPane(panel);
-        setSize(520, 380);
-        setLocationRelativeTo(getOwner());
 
         // Load current
         loadFromPreferences();
@@ -100,6 +126,8 @@ public class RepositoryDialog extends JDialog {
                 listModel.addElement(repo);
             }
         }
+        proxyHostField.setText(AppPreferences.getProxyHost());
+        proxyPortField.setText(AppPreferences.getProxyPort());
     }
 
     private void loadDefaults() {
@@ -140,6 +168,24 @@ public class RepositoryDialog extends JDialog {
         }
     }
 
+    private void moveUp() {
+        int index = repoList.getSelectedIndex();
+        if (index > 0) {
+            String item = listModel.remove(index);
+            listModel.insertElementAt(item, index - 1);
+            repoList.setSelectedIndex(index - 1);
+        }
+    }
+
+    private void moveDown() {
+        int index = repoList.getSelectedIndex();
+        if (index >= 0 && index < listModel.size() - 1) {
+            String item = listModel.remove(index);
+            listModel.insertElementAt(item, index + 1);
+            repoList.setSelectedIndex(index + 1);
+        }
+    }
+
     /**
      * Returns true if the user clicked OK.
      */
@@ -156,5 +202,13 @@ public class RepositoryDialog extends JDialog {
             repos.add(listModel.get(i));
         }
         return repos;
+    }
+
+    public String getProxyHost() {
+        return proxyHostField.getText().trim();
+    }
+
+    public String getProxyPort() {
+        return proxyPortField.getText().trim();
     }
 }

@@ -13,11 +13,16 @@ import java.util.List;
 
 /**
  * Tab panel displaying structured validation messages in a table.
+ * Uses AUTO_RESIZE_SUBSEQUENT_COLUMNS and shows a friendly empty state
+ * when no messages are present.
  */
 public class MessagesTablePanel extends JPanel {
 
     private final DefaultTableModel tableModel;
     private final JTable table;
+    private final JLabel infoLabel;
+    private final JScrollPane scrollPane;
+    private final JPanel emptyPanel;
 
     private static final String[] COLUMNS = {
         UiText.get("message.type"),
@@ -28,8 +33,16 @@ public class MessagesTablePanel extends JPanel {
     };
 
     public MessagesTablePanel() {
-        super(new MigLayout("insets 4, fill, wrap", "[grow]", "[grow][]"));
+        super(new MigLayout("insets 4, fill, wrap", "[grow]", "[][][grow][]"));
 
+        // Info label at top
+        infoLabel = new JLabel(" ");
+        infoLabel.setFont(infoLabel.getFont().deriveFont(Font.ITALIC, 12f));
+        infoLabel.setEnabled(false);
+        infoLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+        add(infoLabel, "cell 0 0, growx");
+
+        // Create table
         tableModel = new DefaultTableModel(COLUMNS, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -39,23 +52,44 @@ public class MessagesTablePanel extends JPanel {
 
         table = new JTable(tableModel);
         table.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        table.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        table.setAutoResizeMode(JTable.AUTO_RESIZE_SUBSEQUENT_COLUMNS);
         table.setDefaultRenderer(Object.class, new SeverityCellRenderer());
 
-        // Column widths
-        table.getColumnModel().getColumn(0).setPreferredWidth(80);
-        table.getColumnModel().getColumn(1).setPreferredWidth(400);
-        table.getColumnModel().getColumn(2).setPreferredWidth(150);
-        table.getColumnModel().getColumn(3).setPreferredWidth(120);
-        table.getColumnModel().getColumn(4).setPreferredWidth(150);
+        table.getColumnModel().getColumn(0).setPreferredWidth(90);   // Typ
+        table.getColumnModel().getColumn(1).setPreferredWidth(420);  // Meldung
+        table.getColumnModel().getColumn(2).setPreferredWidth(150);  // Datei
+        table.getColumnModel().getColumn(3).setPreferredWidth(120);  // Objekt/Zeile
+        table.getColumnModel().getColumn(4).setPreferredWidth(160);  // Modell/Element
 
-        JScrollPane scroll = new JScrollPane(table);
-        add(scroll, "cell 0 0, grow");
+        scrollPane = new JScrollPane(table);
+        scrollPane.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
+        add(scrollPane, "cell 0 2, grow");
 
-        // Export button
+        // Empty state panel
+        emptyPanel = new JPanel(new MigLayout("fill", "[center]", "[center]"));
+        emptyPanel.setBackground(UIManager.getColor("Panel.background"));
+        JLabel emptyStateLabel = new JLabel(UiText.get("message.emptyState"));
+        emptyStateLabel.setForeground(UIManager.getColor("Label.disabledForeground"));
+        emptyStateLabel.setFont(emptyStateLabel.getFont().deriveFont(Font.PLAIN, 14f));
+        emptyPanel.add(emptyStateLabel, "cell 0 0");
+        add(emptyPanel, "cell 0 2, grow");
+
+        // Bottom action bar
+        JPanel bottomBar = new JPanel(new MigLayout("insets 4 0 0 0, fillx", "[grow][]", "[]"));
         JButton exportButton = new JButton(UiText.get("button.exportCsv"));
         exportButton.addActionListener(e -> exportToCsv());
-        add(exportButton, "cell 0 1, align right");
+        bottomBar.add(exportButton, "cell 1 0");
+        add(bottomBar, "cell 0 3, growx");
+
+        showEmptyState(true);
+    }
+
+    private void showEmptyState(boolean empty) {
+        emptyPanel.setVisible(empty);
+        scrollPane.setVisible(!empty);
+        infoLabel.setVisible(!empty);
+        revalidate();
+        repaint();
     }
 
     public void setMessages(List<ValidationMessage> messages) {
@@ -69,10 +103,22 @@ public class MessagesTablePanel extends JPanel {
                 msg.modelElement()
             });
         }
+
+        long errors = messages.stream().filter(m -> m.severity() == Severity.ERROR).count();
+        long warnings = messages.stream().filter(m -> m.severity() == Severity.WARNING).count();
+        long infos = messages.stream().filter(m -> m.severity() == Severity.INFO).count();
+
+        infoLabel.setText(errors + " Fehler   " + warnings + " Warnungen   " + infos + " Hinweise");
+        infoLabel.setEnabled(true);
+
+        showEmptyState(messages.isEmpty());
     }
 
     public void clear() {
         tableModel.setRowCount(0);
+        infoLabel.setText(" ");
+        infoLabel.setEnabled(false);
+        showEmptyState(true);
     }
 
     private String severityToString(Severity s) {
@@ -85,7 +131,6 @@ public class MessagesTablePanel extends JPanel {
     }
 
     private void exportToCsv() {
-        // Phase 2 basic: collect data and let user save
         StringBuilder csv = new StringBuilder();
         for (int i = 0; i < tableModel.getColumnCount(); i++) {
             if (i > 0) csv.append(";");
@@ -123,9 +168,6 @@ public class MessagesTablePanel extends JPanel {
         return s;
     }
 
-    /**
-     * Custom renderer that colors rows based on severity in column 0.
-     */
     private static class SeverityCellRenderer extends DefaultTableCellRenderer {
         @Override
         public Component getTableCellRendererComponent(JTable table, Object value,

@@ -10,69 +10,129 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * Overview tab showing summary of validation run.
+ * Overview tab showing a structured summary of the validation run
+ * as key-value labels instead of a plain text area.
  */
 public class OverviewPanel extends JPanel {
 
-    private final JTextArea overviewArea;
+    private final JLabel statusValue;
+    private final JLabel errorsValue;
+    private final JLabel warningsValue;
+    private final JLabel infosValue;
+    private final JLabel durationValue;
+    private final JLabel finishedValue;
+    private final JLabel filesValue;
+    private final JLabel configValue;
 
     public OverviewPanel() {
-        super(new MigLayout("insets 8, fill, wrap", "[grow]", "[grow]"));
+        super(new MigLayout("insets 12 12 12 12, fillx, wrap",
+            "[][grow]",
+            "[][][][][][][][][grow]"));
 
-        overviewArea = new JTextArea();
-        overviewArea.setEditable(false);
-        overviewArea.setFont(new Font(Font.DIALOG, Font.PLAIN, 13));
-        overviewArea.setLineWrap(true);
-        overviewArea.setWrapStyleWord(true);
-        overviewArea.setText(UiText.get("overview.placeholder"));
+        add(makeLabel(UiText.get("overview.status")),     "cell 0 0");
+        statusValue   = makeValue(""); add(statusValue,   "cell 1 0, growx");
 
-        JScrollPane scroll = new JScrollPane(overviewArea);
-        add(scroll, "cell 0 0, grow");
+        add(makeLabel(UiText.get("overview.errors")),     "cell 0 1");
+        errorsValue   = makeValue(""); add(errorsValue,   "cell 1 1, growx");
+
+        add(makeLabel(UiText.get("overview.warnings")),   "cell 0 2");
+        warningsValue = makeValue(""); add(warningsValue, "cell 1 2, growx");
+
+        add(makeLabel(UiText.get("overview.infos")),      "cell 0 3");
+        infosValue    = makeValue(""); add(infosValue,    "cell 1 3, growx");
+
+        add(makeLabel(UiText.get("overview.duration")),   "cell 0 4");
+        durationValue = makeValue(""); add(durationValue, "cell 1 4, growx");
+
+        add(makeLabel(UiText.get("overview.finished")),   "cell 0 5");
+        finishedValue = makeValue(""); add(finishedValue, "cell 1 5, growx");
+
+        add(makeLabel(UiText.get("overview.files")),      "cell 0 6");
+        filesValue    = makeValue(""); add(filesValue,    "cell 1 6, growx");
+
+        add(makeLabel(UiText.get("overview.config")),     "cell 0 7");
+        configValue   = makeValue(""); add(configValue,   "cell 1 7, growx");
+
+        // Spacer that pushes everything to the top
+        add(Box.createVerticalGlue(), "cell 0 8, span 2, grow");
+
+        clear();
+    }
+
+    private JLabel makeLabel(String text) {
+        JLabel label = new JLabel(text);
+        label.setFont(label.getFont().deriveFont(Font.BOLD));
+        label.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 12));
+        return label;
+    }
+
+    private JLabel makeValue(String text) {
+        JLabel label = new JLabel(text);
+        label.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+        return label;
     }
 
     public void setResult(ValidationRunResult result) {
-        StringBuilder sb = new StringBuilder();
-
         String status = result.ok()
             ? UiText.get("status.success")
             : UiText.get("status.failed");
-        sb.append("Status: ").append(status).append("\n\n");
+        statusValue.setText(status);
+        statusValue.setForeground(result.ok() ? new Color(0x2E7D32) : new Color(0xC62828));
 
-        sb.append("Dateien:\n");
-        String files = result.runMetadata().get("files");
-        if (files != null) {
-            for (String f : files.split("; ")) {
-                sb.append("  \u2022 ").append(f).append("\n");
-            }
-        }
-        sb.append("\n");
+        long errors = result.messages().stream()
+            .filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.ERROR).count();
+        long warnings = result.messages().stream()
+            .filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.WARNING).count();
+        long infos = result.messages().stream()
+            .filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.INFO).count();
 
-        sb.append("Dauer: ").append(formatDuration(result.duration().toMillis())).append("\n");
+        errorsValue.setText(String.valueOf(errors));
+        errorsValue.setForeground(errors > 0 ? new Color(0xC62828) : null);
+
+        warningsValue.setText(String.valueOf(warnings));
+        warningsValue.setForeground(warnings > 0 ? new Color(0xF57C00) : null);
+
+        infosValue.setText(String.valueOf(infos));
+
+        durationValue.setText(formatDuration(result.duration().toMillis()));
 
         String finished = result.finishedAt().atZone(ZoneId.systemDefault())
             .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
-        sb.append("Beendet: ").append(finished).append("\n\n");
+        finishedValue.setText(finished);
 
-        // Count messages by severity
-        long errors = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.ERROR).count();
-        long warnings = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.WARNING).count();
-        long infos = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.INFO).count();
+        String files = result.runMetadata().get("files");
+        filesValue.setText(files != null ? files.replace("; ", ", ") : "-");
 
-        sb.append("Meldungen: ")
-            .append(errors).append(" Fehler, ")
-            .append(warnings).append(" Warnungen, ")
-            .append(infos).append(" Hinweise\n");
-
-        overviewArea.setText(sb.toString());
-        overviewArea.setCaretPosition(0);
+        // TODO Phase 4: show actual config/metaConfig used
+        configValue.setText(UiText.get("validation.optionsSummaryDefault"));
     }
 
     public void setRunning() {
-        overviewArea.setText(UiText.get("status.running"));
+        statusValue.setText(UiText.get("status.running"));
+        statusValue.setForeground(UIManager.getColor("Label.foreground"));
+        errorsValue.setText("-");
+        errorsValue.setForeground(null);
+        warningsValue.setText("-");
+        warningsValue.setForeground(null);
+        infosValue.setText("-");
+        durationValue.setText("-");
+        finishedValue.setText("-");
+        filesValue.setText("-");
+        configValue.setText("-");
     }
 
     public void clear() {
-        overviewArea.setText(UiText.get("overview.placeholder"));
+        statusValue.setText(UiText.get("overview.notYet"));
+        statusValue.setForeground(UIManager.getColor("Label.disabledForeground"));
+        errorsValue.setText("-");
+        errorsValue.setForeground(null);
+        warningsValue.setText("-");
+        warningsValue.setForeground(null);
+        infosValue.setText("-");
+        durationValue.setText("-");
+        finishedValue.setText("-");
+        filesValue.setText("-");
+        configValue.setText("-");
     }
 
     private String formatDuration(long millis) {

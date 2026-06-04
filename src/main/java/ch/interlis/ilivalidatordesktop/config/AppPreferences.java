@@ -10,6 +10,9 @@ import java.util.prefs.Preferences;
  * <p>Persists global settings across restarts:</p>
  * <ul>
  *   <li>Window size and position</li>
+ *   <li>Look &amp; Feel</li>
+ *   <li>Remember window state</li>
+ *   <li>Load last profile on startup</li>
  *   <li>Model repositories (modeldir)</li>
  *   <li>Proxy host and port</li>
  *   <li>Plugin folder</li>
@@ -30,6 +33,12 @@ public class AppPreferences {
     private static final String KEY_PROXY_PORT = "proxy.port";
     private static final String KEY_PLUGIN_FOLDER = "plugin.folder";
     private static final String KEY_LAST_DIR = "last.directory";
+
+    // Phase 5
+    private static final String KEY_LOOK_AND_FEEL = "lookAndFeel";
+    private static final String KEY_REMEMBER_WINDOW = "rememberWindow";
+    private static final String KEY_LOAD_LAST_PROFILE = "loadLastProfile";
+    private static final String KEY_LAST_PROFILE = "lastProfile";
 
     // Default repositories per spec: %ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels
     private static final String DEFAULT_REPOSITORIES = "%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels";
@@ -61,6 +70,42 @@ public class AppPreferences {
 
     public static int getWindowHeight(int defaultValue) {
         return PREFS.getInt(KEY_WINDOW_HEIGHT, defaultValue);
+    }
+
+    // --- Look & Feel ---
+
+    public static void saveLookAndFeelIndex(int index) {
+        PREFS.putInt(KEY_LOOK_AND_FEEL, index);
+    }
+
+    public static int getLookAndFeelIndex() {
+        return PREFS.getInt(KEY_LOOK_AND_FEEL, 0); // 0 = FlatLaf Light
+    }
+
+    // --- General options ---
+
+    public static void setRememberWindow(boolean value) {
+        PREFS.putBoolean(KEY_REMEMBER_WINDOW, value);
+    }
+
+    public static boolean isRememberWindow() {
+        return PREFS.getBoolean(KEY_REMEMBER_WINDOW, true);
+    }
+
+    public static void setLoadLastProfile(boolean value) {
+        PREFS.putBoolean(KEY_LOAD_LAST_PROFILE, value);
+    }
+
+    public static boolean isLoadLastProfile() {
+        return PREFS.getBoolean(KEY_LOAD_LAST_PROFILE, false);
+    }
+
+    public static void setLastProfile(String name) {
+        PREFS.put(KEY_LAST_PROFILE, name != null ? name : "");
+    }
+
+    public static String getLastProfile() {
+        return PREFS.get(KEY_LAST_PROFILE, "");
     }
 
     // --- Repositories ---
@@ -125,6 +170,9 @@ public class AppPreferences {
         PREFS.remove(KEY_PROXY_HOST);
         PREFS.remove(KEY_PROXY_PORT);
         PREFS.remove(KEY_PLUGIN_FOLDER);
-        // Keep window bounds and last directory
+        PREFS.remove(KEY_LOOK_AND_FEEL);
+        PREFS.remove(KEY_REMEMBER_WINDOW);
+        PREFS.remove(KEY_LOAD_LAST_PROFILE);
+        // Keep window bounds and last directory/profile name
     }
 }
