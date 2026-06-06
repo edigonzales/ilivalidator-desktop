@@ -26,6 +26,7 @@ public class ResultPanel extends JPanel {
     private final JPanel emptyPanel;
 
     private boolean userRequestedDetails = false;
+    private String lastLogFilePath = "";
 
     private static final int PREFERRED_HEIGHT = 260;
     private static final int MINIMUM_HEIGHT = 180;
@@ -48,10 +49,7 @@ public class ResultPanel extends JPanel {
         statusLabel = new JLabel();
         statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, 13f));
         statusLabel.setOpaque(true);
-        statusLabel.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createMatteBorder(1, 0, 1, 0, UIManager.getColor("Component.borderColor")),
-            BorderFactory.createEmptyBorder(12, 14, 12, 14)
-        ));
+        statusLabel.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
         bannerPanel.add(statusLabel, BorderLayout.CENTER);
 
         detailsToggleButton = new JButton(UiText.get("button.showDetails"));
@@ -64,15 +62,15 @@ public class ResultPanel extends JPanel {
         detailBtnPanel.add(detailsToggleButton, BorderLayout.EAST);
         bannerPanel.add(detailBtnPanel, BorderLayout.EAST);
 
-        add(bannerPanel, "cell 0 0, growx, wrap");
+        add(bannerPanel, "cell 0 0, growx, aligny top, wrap");
 
         // --- Empty state ---
-        emptyPanel = new JPanel(new MigLayout("fill", "[grow]", "[center]"));
+        emptyPanel = new JPanel(new MigLayout("fill", "[grow]", "[top]"));
         JLabel emptyLabel = new JLabel(UiText.get("result.emptyState"));
         emptyLabel.setHorizontalAlignment(SwingConstants.CENTER);
         emptyLabel.setForeground(COLOR_EMPTY_FG);
         emptyPanel.add(emptyLabel, "cell 0 0");
-        add(emptyPanel, "cell 0 1, grow");
+        add(emptyPanel, "cell 0 1, grow, aligny top");
 
         // --- Tabbed results ---
         tabbedPane = new JTabbedPane();
@@ -85,7 +83,7 @@ public class ResultPanel extends JPanel {
         tabbedPane.addTab(UiText.get("tab.messages"), messagesPanel);
         tabbedPane.addTab(UiText.get("tab.rawlog"), rawLogPanel);
 
-        add(tabbedPane, "cell 0 1, grow");
+        add(tabbedPane, "cell 0 1, grow, aligny top");
 
         setPreferredSize(new Dimension(100, PREFERRED_HEIGHT));
         setMinimumSize(new Dimension(100, MINIMUM_HEIGHT));
@@ -124,6 +122,10 @@ public class ResultPanel extends JPanel {
             revalidate();
             repaint();
         });
+    }
+
+    public void setLogFilePath(String path) {
+        this.lastLogFilePath = path != null ? path : "";
     }
 
     public void setResult(ValidationRunResult result) {
@@ -180,11 +182,17 @@ public class ResultPanel extends JPanel {
                 }
             }
 
-            overviewPanel.setResult(result);
-            messagesPanel.setMessages(result.messages());
-            rawLogPanel.setLog(result.rawLog());
+            // Populate child panels in the *next* EDT pulse so the
+            // JTable inside MessagesTablePanel is fully laid-out after
+            // any tab-visibility changes above.
+            SwingUtilities.invokeLater(() -> {
+                overviewPanel.setResult(result);
+                messagesPanel.setMessages(result.messages());
+                messagesPanel.setLogFilePath(lastLogFilePath);
+                rawLogPanel.setLog(result.rawLog());
+                updateTabTitles(total);
+            });
 
-            updateTabTitles(total);
             revalidate();
             repaint();
         });

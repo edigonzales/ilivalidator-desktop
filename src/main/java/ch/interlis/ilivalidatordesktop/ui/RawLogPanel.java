@@ -8,7 +8,7 @@ import java.awt.*;
 import java.awt.datatransfer.StringSelection;
 
 /**
- * Panel displaying raw log text with export, copy and clear capability.
+ * Panel displaying raw log text with copy and clear capability.
  * Horizontal scrolling is allowed for raw log output.
  */
 public class RawLogPanel extends JPanel {
@@ -30,7 +30,7 @@ public class RawLogPanel extends JPanel {
         add(scroll, "cell 0 0, grow");
 
         // Bottom action bar
-        JPanel bottomBar = new JPanel(new MigLayout("insets 4 0 0 0, fillx", "[][][grow]", "[]"));
+        JPanel bottomBar = new JPanel(new MigLayout("insets 4 0 0 0, fillx", "[][]", "[]"));
 
         JButton copyButton = new JButton(UiText.get("button.copyToClipboard"));
         copyButton.addActionListener(e -> copyToClipboard());
@@ -39,10 +39,6 @@ public class RawLogPanel extends JPanel {
         JButton clearButton = new JButton(UiText.get("button.clear"));
         clearButton.addActionListener(e -> clear());
         bottomBar.add(clearButton, "cell 1 0");
-
-        JButton exportButton = new JButton(UiText.get("button.exportLog"));
-        exportButton.addActionListener(e -> exportLog());
-        bottomBar.add(exportButton, "cell 2 0, align right");
 
         add(bottomBar, "cell 0 1, growx");
     }
@@ -61,20 +57,6 @@ public class RawLogPanel extends JPanel {
         if (text != null && !text.isEmpty()) {
             Toolkit.getDefaultToolkit().getSystemClipboard()
                 .setContents(new StringSelection(text), null);
-        }
-    }
-
-    private void exportLog() {
-        JFileChooser chooser = new JFileChooser();
-        chooser.setSelectedFile(new java.io.File("log.txt"));
-        int result = chooser.showSaveDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            try {
-                java.nio.file.Files.writeString(chooser.getSelectedFile().toPath(), logArea.getText());
-            } catch (Exception ex) {
-                JOptionPane.showMessageDialog(this, "Export fehlgeschlagen: " + ex.getMessage(),
-                    "Fehler", JOptionPane.ERROR_MESSAGE);
-            }
         }
     }
 }

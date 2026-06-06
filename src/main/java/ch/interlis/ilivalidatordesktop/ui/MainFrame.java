@@ -13,6 +13,9 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 
@@ -456,6 +459,16 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         options.allowItfAreaHoles = currentAdvancedOptions.allowItfAreaHoles;
         options.simpleBoundary = currentAdvancedOptions.simpleBoundary;
         options.textLogFile = currentAdvancedOptions.textLogFile;
+        if (options.textLogFile == null || options.textLogFile.isBlank()) {
+            try {
+                Path tempLog = Files.createTempFile("ilivalidator-", ".log");
+                tempLog.toFile().deleteOnExit();
+                options.textLogFile = tempLog.toString();
+            } catch (IOException e) {
+                // Continue without default logfile
+            }
+        }
+        resultPanel.setLogFilePath(options.textLogFile);
         options.logTime = currentAdvancedOptions.logTime;
         options.xtfLogFile = currentAdvancedOptions.xtfLogFile;
         options.csvLogFile = currentAdvancedOptions.csvLogFile;
