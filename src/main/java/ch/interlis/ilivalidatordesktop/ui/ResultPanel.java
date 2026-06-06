@@ -28,9 +28,6 @@ public class ResultPanel extends JPanel {
     private boolean userRequestedDetails = false;
     private String lastLogFilePath = "";
 
-    private static final int PREFERRED_HEIGHT = 260;
-    private static final int MINIMUM_HEIGHT = 180;
-
     private static final Color COLOR_SUCCESS_FG = new Color(0x1B5E20);
     private static final Color COLOR_SUCCESS_BG = new Color(0xE8F5E9);
     private static final Color COLOR_ERROR_FG   = new Color(0xB71C1C);
@@ -84,9 +81,6 @@ public class ResultPanel extends JPanel {
         tabbedPane.addTab(UiText.get("tab.rawlog"), rawLogPanel);
 
         add(tabbedPane, "cell 0 1, grow, aligny top");
-
-        setPreferredSize(new Dimension(100, PREFERRED_HEIGHT));
-        setMinimumSize(new Dimension(100, MINIMUM_HEIGHT));
     }
 
     private void toggleDetails() {

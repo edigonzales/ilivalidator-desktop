@@ -46,6 +46,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     private final ValidationPanel validationPanel;
     private final ResultPanel resultPanel;
     private final IlivalidatorFacade facade = new IlivalidatorFacade();
+    private JSplitPane mainSplitPane;
 
     // Phase 3: advanced validation options, managed by modal dialog
     private ValidationOptions currentAdvancedOptions = new ValidationOptions();
@@ -92,9 +93,8 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     private void buildContent() {
         setLayout(new BorderLayout());
 
-        // --- Header ---
-        JPanel header = createHeaderPanel();
-        add(header, BorderLayout.NORTH);
+        // --- Menu bar ---
+        setJMenuBar(createMenuBar());
 
         // --- Input panel (upper part of split) ---
         JPanel inputPanel = new JPanel(new MigLayout(
@@ -112,20 +112,26 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         inputScroll.setBorder(null);
 
         // --- Main split pane ---
-        JSplitPane mainSplitPane = new JSplitPane(
+        mainSplitPane = new JSplitPane(
             JSplitPane.VERTICAL_SPLIT,
             inputScroll,
             resultPanel
         );
-        mainSplitPane.setResizeWeight(0.70);
+        mainSplitPane.setResizeWeight(1.0);
         mainSplitPane.setContinuousLayout(true);
         mainSplitPane.setBorder(null);
-        mainSplitPane.setDividerLocation(0.70);
         mainSplitPane.setDividerSize(7);
         mainSplitPane.putClientProperty(FlatClientProperties.STYLE,
             "gripDotSize: 3; gripGap: 2; gripColor: #888888; hoverColor: #e0e0e0; pressedColor: #cccccc;");
 
         add(mainSplitPane, BorderLayout.CENTER);
+
+        // Position divider based on preferred sizes after the frame is laid out
+        SwingUtilities.invokeLater(() -> {
+            if (mainSplitPane != null) {
+                mainSplitPane.resetToPreferredSizes();
+            }
+        });
 
         // --- Status bar ---
         statusBar = new JLabel(UiText.get("status.ready"));
@@ -133,47 +139,50 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         add(statusBar, BorderLayout.SOUTH);
     }
 
-    private JPanel createHeaderPanel() {
-        JPanel panel = new JPanel(new MigLayout("insets 10 16 10 16, fillx, gapx 8", "[][]push[][][]", "[]"));
+    private JMenuBar createMenuBar() {
+        JMenuBar menuBar = new JMenuBar();
 
-        // Logo left of title, scaled to ~1.5× text height (20f bold → 30 px)
-        ImageIcon originalIcon = new ImageIcon(
-            getClass().getResource("/ch/interlis/ilivalidatordesktop/ililogo128.png"));
-        Image scaledImage = originalIcon.getImage().getScaledInstance(30, 30, Image.SCALE_SMOOTH);
-        JLabel logoLabel = new JLabel(new ImageIcon(scaledImage));
-        panel.add(logoLabel, "cell 0 0, aligny center");
+        JMenu fileMenu = new JMenu(UiText.get("menu.file"));
+        JMenuItem quitItem = new JMenuItem(UiText.get("menu.quit"));
+        quitItem.addActionListener(e -> dispatchEvent(new java.awt.event.WindowEvent(this, java.awt.event.WindowEvent.WINDOW_CLOSING)));
+        fileMenu.add(quitItem);
+        menuBar.add(fileMenu);
 
-        JLabel titleLabel = new JLabel(UiText.get("app.title"));
-        titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD, 20f));
-        panel.add(titleLabel, "cell 1 0, aligny center");
+        JMenu profileMenu = new JMenu(UiText.get("menu.profile"));
+        JMenuItem loadItem = new JMenuItem(UiText.get("menu.loadProfile"));
+        loadItem.addActionListener(e -> loadProfile());
+        profileMenu.add(loadItem);
+        JMenuItem saveItem = new JMenuItem(UiText.get("menu.saveProfile"));
+        saveItem.addActionListener(e -> saveProfile());
+        profileMenu.add(saveItem);
+        profileMenu.addSeparator();
+        JMenuItem resetItem = new JMenuItem(UiText.get("menu.resetProfile"));
+        resetItem.addActionListener(e -> resetProfile());
+        profileMenu.add(resetItem);
+        menuBar.add(profileMenu);
 
-        JButton reposButton = new JButton(UiText.get("button.repositories"));
-        reposButton.setToolTipText(UiText.get("tooltip.repositories"));
-        reposButton.setFocusable(false);
-        reposButton.addActionListener(e -> showRepositoryDialog());
-        panel.add(reposButton, "cell 2 0");
+        JMenu extrasMenu = new JMenu(UiText.get("menu.extras"));
+        JMenuItem reposItem = new JMenuItem(UiText.get("menu.repositories"));
+        reposItem.addActionListener(e -> showRepositoryDialog());
+        extrasMenu.add(reposItem);
+        extrasMenu.addSeparator();
+        JMenuItem settingsItem = new JMenuItem(UiText.get("menu.settings"));
+        settingsItem.addActionListener(e -> showSettingsDialog());
+        extrasMenu.add(settingsItem);
+        menuBar.add(extrasMenu);
 
-        JButton settingsButton = new JButton(UiText.get("button.settings"));
-        settingsButton.setToolTipText(UiText.get("tooltip.settings"));
-        settingsButton.setFocusable(false);
-        settingsButton.addActionListener(e -> showSettingsDialog());
-        panel.add(settingsButton, "cell 3 0");
+        JMenu helpMenu = new JMenu(UiText.get("menu.help"));
+        JMenuItem aboutItem = new JMenuItem(UiText.get("menu.about"));
+        aboutItem.addActionListener(e -> showAboutDialog());
+        helpMenu.add(aboutItem);
+        menuBar.add(helpMenu);
 
-        JButton aboutButton = new JButton(UiText.get("button.about"));
-        aboutButton.setFocusable(false);
-        aboutButton.addActionListener(e -> showAboutDialog());
-        panel.add(aboutButton, "cell 4 0");
-
-        return panel;
+        return menuBar;
     }
 
     private void wireActions() {
         validationPanel.getValidateButton().addActionListener(e -> startValidation());
         validationPanel.getOptionsButton().addActionListener(e -> showOptionsDialog());
-
-        validationPanel.getSaveProfileItem().addActionListener(e -> saveProfile());
-        validationPanel.getLoadProfileItem().addActionListener(e -> loadProfile());
-        validationPanel.getResetProfileItem().addActionListener(e -> resetProfile());
 
         transferPanel.setOnFilesChanged(files -> {
             boolean hasFiles = !files.isEmpty();
@@ -509,6 +518,9 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             validationPanel.setRunning(true);
             resultPanel.setRunning();
             statusBar.setText(UiText.get("status.running"));
+            if (mainSplitPane != null) {
+                mainSplitPane.resetToPreferredSizes();
+            }
         });
     }
 
@@ -523,6 +535,10 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             resultPanel.setResult(result);
             validationPanel.setRunning(false);
             statusBar.setText(UiText.get("status.ready"));
+            // Resize lower pane to its new preferred size (may grow/shrink after validation)
+            if (mainSplitPane != null) {
+                mainSplitPane.resetToPreferredSizes();
+            }
         });
     }
 
@@ -532,6 +548,9 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             resultPanel.setError(exception.getMessage());
             validationPanel.setRunning(false);
             statusBar.setText("Fehler: " + exception.getMessage());
+            if (mainSplitPane != null) {
+                mainSplitPane.resetToPreferredSizes();
+            }
         });
     }
 }

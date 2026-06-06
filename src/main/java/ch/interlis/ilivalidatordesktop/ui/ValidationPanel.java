@@ -15,22 +15,16 @@ public class ValidationPanel extends JPanel {
     private final JButton validateButton;
     private final JButton optionsButton;
     private final JLabel optionsSummaryLabel;
-    private final JButton menuButton;
-
-    private final JPopupMenu profileMenu;
-    private final JMenuItem saveItem;
-    private final JMenuItem loadItem;
-    private final JMenuItem resetItem;
 
     private boolean running = false;
     private boolean filesAvailable = false;
 
     public ValidationPanel() {
-        super(new MigLayout("insets 8 8 8 8, fillx", "[][grow][][]", "[][]"));
+        super(new MigLayout("insets 8 8 8 8, fillx", "[][grow][]", "[][]"));
 
         JLabel title = new JLabel(UiText.get("validation.title"));
         title.setFont(title.getFont().deriveFont(Font.BOLD, 14f));
-        add(title, "cell 0 0, span 4");
+        add(title, "cell 0 0, span 3");
 
         // Primary button
         validateButton = new JButton(UiText.get("button.validate"));
@@ -44,32 +38,13 @@ public class ValidationPanel extends JPanel {
         optionsSummaryLabel.setEnabled(false);
         add(optionsSummaryLabel, "cell 1 1, growx");
 
-        // Secondary buttons
+        // Secondary button
         optionsButton = new JButton(UiText.get("button.showOptions"));
         add(optionsButton, "cell 2 1");
-
-        // Profile / preset menu (⋮)
-        menuButton = new JButton(UiText.get("button.profileMenu"));
-        profileMenu = new JPopupMenu();
-        saveItem = new JMenuItem(UiText.get("menu.saveProfile"));
-        loadItem = new JMenuItem(UiText.get("menu.loadProfile"));
-        resetItem = new JMenuItem(UiText.get("menu.resetProfile"));
-        profileMenu.add(saveItem);
-        profileMenu.add(loadItem);
-        profileMenu.addSeparator();
-        profileMenu.add(resetItem);
-
-        menuButton.addActionListener(e -> profileMenu.show(menuButton, 0, menuButton.getHeight()));
-        add(menuButton, "cell 3 1");
     }
 
     public JButton getValidateButton() { return validateButton; }
     public JButton getOptionsButton() { return optionsButton; }
-    public JButton getMenuButton() { return menuButton; }
-
-    public JMenuItem getSaveProfileItem() { return saveItem; }
-    public JMenuItem getLoadProfileItem() { return loadItem; }
-    public JMenuItem getResetProfileItem() { return resetItem; }
 
     public void setFilesAvailable(boolean available) {
         this.filesAvailable = available;
@@ -90,7 +65,6 @@ public class ValidationPanel extends JPanel {
         boolean canValidate = filesAvailable && !running;
         validateButton.setEnabled(canValidate);
         optionsButton.setEnabled(!running);
-        menuButton.setEnabled(!running);
 
         if (canValidate) {
             validateButton.putClientProperty(FlatClientProperties.STYLE,
