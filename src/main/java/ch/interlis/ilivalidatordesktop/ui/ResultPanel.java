@@ -11,17 +11,21 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * Panel displaying validation results: status banner and tabbed content.
- * Tabs: Overview | Messages | Raw Log.
  * Compact in empty state; colorful banner after validation.
- * Tab titles are updated dynamically with message counts.
+ * Tabs are hidden for successful runs and shown automatically on failure.
  */
 public class ResultPanel extends JPanel {
 
+    private final JPanel bannerPanel;
     private final JLabel statusLabel;
+    private final JButton detailsToggleButton;
     private final JTabbedPane tabbedPane;
     private final OverviewPanel overviewPanel;
     private final MessagesTablePanel messagesPanel;
     private final RawLogPanel rawLogPanel;
+    private final JPanel emptyPanel;
+
+    private boolean userRequestedDetails = false;
 
     private static final int PREFERRED_HEIGHT = 260;
     private static final int MINIMUM_HEIGHT = 180;
@@ -34,22 +38,45 @@ public class ResultPanel extends JPanel {
     private static final Color COLOR_EMPTY_BG   = new Color(0xFAFAFA);
 
     public ResultPanel() {
-        super(new MigLayout("insets 8 8 8 8, fill, wrap", "[grow]", "[][grow]"));
+        super(new MigLayout("insets 0, fill, wrap, hidemode 3", "[grow]", "[][]"));
+        setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(0xCCCCCC)));
 
-        // --- Status banner ---
-        statusLabel = new JLabel(UiText.get("result.emptyState"));
+        // --- Banner row ---
+        bannerPanel = new JPanel(new BorderLayout());
+        bannerPanel.setVisible(false);
+
+        statusLabel = new JLabel();
         statusLabel.setFont(statusLabel.getFont().deriveFont(Font.PLAIN, 13f));
         statusLabel.setOpaque(true);
         statusLabel.setBorder(BorderFactory.createCompoundBorder(
             BorderFactory.createMatteBorder(1, 0, 1, 0, UIManager.getColor("Component.borderColor")),
             BorderFactory.createEmptyBorder(12, 14, 12, 14)
         ));
-        statusLabel.setBackground(COLOR_EMPTY_BG);
-        statusLabel.setForeground(COLOR_EMPTY_FG);
-        add(statusLabel, "cell 0 0, growx, wrap");
+        bannerPanel.add(statusLabel, BorderLayout.CENTER);
+
+        detailsToggleButton = new JButton(UiText.get("button.showDetails"));
+        detailsToggleButton.setFocusable(false);
+        detailsToggleButton.setVisible(false);
+        detailsToggleButton.addActionListener(e -> toggleDetails());
+        JPanel detailBtnPanel = new JPanel(new BorderLayout());
+        detailBtnPanel.setOpaque(false);
+        detailBtnPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 8));
+        detailBtnPanel.add(detailsToggleButton, BorderLayout.EAST);
+        bannerPanel.add(detailBtnPanel, BorderLayout.EAST);
+
+        add(bannerPanel, "cell 0 0, growx, wrap");
+
+        // --- Empty state ---
+        emptyPanel = new JPanel(new MigLayout("fill", "[grow]", "[center]"));
+        JLabel emptyLabel = new JLabel(UiText.get("result.emptyState"));
+        emptyLabel.setHorizontalAlignment(SwingConstants.CENTER);
+        emptyLabel.setForeground(COLOR_EMPTY_FG);
+        emptyPanel.add(emptyLabel, "cell 0 0");
+        add(emptyPanel, "cell 0 1, grow");
 
         // --- Tabbed results ---
         tabbedPane = new JTabbedPane();
+        tabbedPane.setVisible(false);
         overviewPanel = new OverviewPanel();
         messagesPanel = new MessagesTablePanel();
         rawLogPanel = new RawLogPanel();
@@ -64,16 +91,38 @@ public class ResultPanel extends JPanel {
         setMinimumSize(new Dimension(100, MINIMUM_HEIGHT));
     }
 
+    private void toggleDetails() {
+        userRequestedDetails = !userRequestedDetails;
+        detailsToggleButton.setText(userRequestedDetails
+            ? UiText.get("button.hideDetails")
+            : UiText.get("button.showDetails"));
+        tabbedPane.setVisible(userRequestedDetails);
+        if (userRequestedDetails) {
+            tabbedPane.setSelectedComponent(overviewPanel);
+        }
+        revalidate();
+        repaint();
+    }
+
     public void setRunning() {
         SwingUtilities.invokeLater(() -> {
             statusLabel.setText("\u23f3 " + UiText.get("status.running"));
             statusLabel.setForeground(UIManager.getColor("Label.foreground"));
             statusLabel.setBackground(UIManager.getColor("Panel.background"));
+
+            bannerPanel.setVisible(true);
+            emptyPanel.setVisible(false);
+            tabbedPane.setVisible(false);
+            detailsToggleButton.setVisible(false);
+            userRequestedDetails = false;
+
             overviewPanel.setRunning();
             messagesPanel.clear();
             rawLogPanel.clear();
             resetTabTitles();
-            tabbedPane.setSelectedIndex(0); // Show overview while running
+            tabbedPane.setSelectedIndex(0);
+            revalidate();
+            repaint();
         });
     }
 
@@ -87,16 +136,48 @@ public class ResultPanel extends JPanel {
             long infos = result.messages().stream().filter(m -> m.severity() == ch.interlis.ilivalidatordesktop.core.Severity.INFO).count();
             long total = errors + warnings + infos;
 
-            if (result.ok()) {
+            boolean validationFailed = !result.ok();
+
+            emptyPanel.setVisible(false);
+            bannerPanel.setVisible(true);
+
+            if (!validationFailed) {
                 statusLabel.setText(formatSuccessBanner(errors, warnings, infos,
                     formatDuration(result.duration().toMillis()), timestamp));
                 statusLabel.setForeground(COLOR_SUCCESS_FG);
                 statusLabel.setBackground(COLOR_SUCCESS_BG);
+
+                tabbedPane.setVisible(userRequestedDetails);
+                detailsToggleButton.setVisible(true);
+                detailsToggleButton.setText(userRequestedDetails
+                    ? UiText.get("button.hideDetails")
+                    : UiText.get("button.showDetails"));
+                if (userRequestedDetails) {
+                    tabbedPane.setSelectedComponent(overviewPanel);
+                }
             } else {
-                statusLabel.setText(formatErrorBanner(errors, warnings,
-                    formatDuration(result.duration().toMillis()), timestamp));
-                statusLabel.setForeground(COLOR_ERROR_FG);
-                statusLabel.setBackground(COLOR_ERROR_BG);
+                if (errors > 0) {
+                    statusLabel.setText(formatErrorBanner(errors, warnings, infos,
+                        formatDuration(result.duration().toMillis()), timestamp));
+                    statusLabel.setForeground(COLOR_ERROR_FG);
+                    statusLabel.setBackground(COLOR_ERROR_BG);
+
+                    tabbedPane.setVisible(true);
+                    detailsToggleButton.setVisible(false);
+                    tabbedPane.setSelectedComponent(messagesPanel);
+                } else {
+                    // Failed but no structured errors
+                    statusLabel.setText("\u2717 " + UiText.get("status.failed")
+                        + "   " + UiText.get("result.noStructuredErrors")
+                        + "   \u2022 " + formatDuration(result.duration().toMillis())
+                        + "   \u2022 " + timestamp);
+                    statusLabel.setForeground(COLOR_ERROR_FG);
+                    statusLabel.setBackground(COLOR_ERROR_BG);
+
+                    tabbedPane.setVisible(true);
+                    detailsToggleButton.setVisible(false);
+                    tabbedPane.setSelectedComponent(rawLogPanel);
+                }
             }
 
             overviewPanel.setResult(result);
@@ -104,7 +185,29 @@ public class ResultPanel extends JPanel {
             rawLogPanel.setLog(result.rawLog());
 
             updateTabTitles(total);
-            tabbedPane.setSelectedIndex(0); // Overview first
+            revalidate();
+            repaint();
+        });
+    }
+
+    public void setError(String message) {
+        SwingUtilities.invokeLater(() -> {
+            statusLabel.setText("\u26a0 Fehler: " + message);
+            statusLabel.setForeground(Color.WHITE);
+            statusLabel.setBackground(COLOR_ERROR_FG);
+
+            emptyPanel.setVisible(false);
+            bannerPanel.setVisible(true);
+            tabbedPane.setVisible(true);
+            detailsToggleButton.setVisible(false);
+            tabbedPane.setSelectedComponent(rawLogPanel);
+
+            overviewPanel.clear();
+            messagesPanel.clear();
+            rawLogPanel.clear();
+            resetTabTitles();
+            revalidate();
+            repaint();
         });
     }
 
@@ -119,26 +222,15 @@ public class ResultPanel extends JPanel {
         return sb.toString();
     }
 
-    private String formatErrorBanner(long errors, long warnings, String duration, String timestamp) {
+    private String formatErrorBanner(long errors, long warnings, long infos, String duration, String timestamp) {
         StringBuilder sb = new StringBuilder();
         sb.append("\u2717 ").append(UiText.get("status.failed"));
         if (errors > 0) sb.append("   ").append(errors).append(" ").append(UiText.get("severity.error"));
         if (warnings > 0) sb.append("   ").append(warnings).append(" ").append(UiText.get("severity.warning"));
+        if (infos > 0) sb.append("   ").append(infos).append(" ").append(UiText.get("severity.info"));
         sb.append("   \u2022 ").append(duration);
         sb.append("   \u2022 ").append(timestamp);
         return sb.toString();
-    }
-
-    public void setError(String message) {
-        SwingUtilities.invokeLater(() -> {
-            statusLabel.setText("\u26a0 Fehler: " + message);
-            statusLabel.setForeground(Color.WHITE);
-            statusLabel.setBackground(COLOR_ERROR_FG);
-            overviewPanel.clear();
-            messagesPanel.clear();
-            rawLogPanel.clear();
-            resetTabTitles();
-        });
     }
 
     private void updateTabTitles(long messageCount) {

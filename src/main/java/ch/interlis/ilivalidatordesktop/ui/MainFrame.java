@@ -8,6 +8,7 @@ import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
 import ch.interlis.ilivalidatordesktop.util.UiText;
+import com.formdev.flatlaf.FlatClientProperties;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -113,10 +114,13 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             inputScroll,
             resultPanel
         );
-        mainSplitPane.setResizeWeight(0.58);
+        mainSplitPane.setResizeWeight(0.70);
         mainSplitPane.setContinuousLayout(true);
         mainSplitPane.setBorder(null);
-        mainSplitPane.setDividerLocation(0.58);
+        mainSplitPane.setDividerLocation(0.70);
+        mainSplitPane.setDividerSize(7);
+        mainSplitPane.putClientProperty(FlatClientProperties.STYLE,
+            "gripDotSize: 3; gripGap: 2; gripColor: #888888; hoverColor: #e0e0e0; pressedColor: #cccccc;");
 
         add(mainSplitPane, BorderLayout.CENTER);
 
@@ -127,25 +131,35 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     }
 
     private JPanel createHeaderPanel() {
-        JPanel panel = new JPanel(new MigLayout("insets 10 16 10 16, fillx", "[]push[][][]", "[]"));
+        JPanel panel = new JPanel(new MigLayout("insets 10 16 10 16, fillx, gapx 8", "[][]push[][][]", "[]"));
+
+        // Logo left of title, scaled to ~1.5× text height (20f bold → 30 px)
+        ImageIcon originalIcon = new ImageIcon(
+            getClass().getResource("/ch/interlis/ilivalidatordesktop/ililogo128.png"));
+        Image scaledImage = originalIcon.getImage().getScaledInstance(30, 30, Image.SCALE_SMOOTH);
+        JLabel logoLabel = new JLabel(new ImageIcon(scaledImage));
+        panel.add(logoLabel, "cell 0 0, aligny center");
 
         JLabel titleLabel = new JLabel(UiText.get("app.title"));
         titleLabel.setFont(titleLabel.getFont().deriveFont(Font.BOLD, 20f));
-        panel.add(titleLabel, "cell 0 0");
+        panel.add(titleLabel, "cell 1 0, aligny center");
 
         JButton reposButton = new JButton(UiText.get("button.repositories"));
         reposButton.setToolTipText(UiText.get("tooltip.repositories"));
+        reposButton.setFocusable(false);
         reposButton.addActionListener(e -> showRepositoryDialog());
-        panel.add(reposButton, "cell 1 0");
+        panel.add(reposButton, "cell 2 0");
 
         JButton settingsButton = new JButton(UiText.get("button.settings"));
         settingsButton.setToolTipText(UiText.get("tooltip.settings"));
+        settingsButton.setFocusable(false);
         settingsButton.addActionListener(e -> showSettingsDialog());
-        panel.add(settingsButton, "cell 2 0");
+        panel.add(settingsButton, "cell 3 0");
 
         JButton aboutButton = new JButton(UiText.get("button.about"));
+        aboutButton.setFocusable(false);
         aboutButton.addActionListener(e -> showAboutDialog());
-        panel.add(aboutButton, "cell 3 0");
+        panel.add(aboutButton, "cell 4 0");
 
         return panel;
     }
@@ -153,30 +167,10 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     private void wireActions() {
         validationPanel.getValidateButton().addActionListener(e -> startValidation());
         validationPanel.getOptionsButton().addActionListener(e -> showOptionsDialog());
-        validationPanel.getResetButton().addActionListener(e -> resetOptions());
-        validationPanel.getSaveProfileButton().addActionListener(e -> saveProfile());
-        validationPanel.getLoadProfileButton().addActionListener(e -> loadProfile());
 
-        // Set default button (primary action)
-        getRootPane().setDefaultButton(validationPanel.getValidateButton());
-
-        // ProfilePanel listener for unified profile load/save/reset
-        profilePanel.setProfileListener(new ProfilePanel.ProfileListener() {
-            @Override
-            public void onProfileSelected(ValidationProfile profile) {
-                applyProfileToApp(profile);
-            }
-
-            @Override
-            public void onSaveProfileRequested() {
-                saveProfile();
-            }
-
-            @Override
-            public void onResetProfileRequested() {
-                resetProfile();
-            }
-        });
+        validationPanel.getSaveProfileItem().addActionListener(e -> saveProfile());
+        validationPanel.getLoadProfileItem().addActionListener(e -> loadProfile());
+        validationPanel.getResetProfileItem().addActionListener(e -> resetProfile());
 
         transferPanel.setOnFilesChanged(files -> {
             boolean hasFiles = !files.isEmpty();
@@ -288,13 +282,12 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         profilePanel.setConfigFile("");
         profilePanel.setMetaConfigFile("");
         profilePanel.setModels("");
-        profilePanel.getProfileCombo().setSelectedIndex(0);
 
         currentAdvancedOptions = new ValidationOptions();
         validationPanel.setOptionsSummary(UiText.get("validation.optionsSummaryDefault"));
     }
 
-    // --- Profile Save / Load (old buttons, kept for compatibility) ---
+    // --- Profile Save / Load (actions wired from ⋮ menu in ValidationPanel) ---
 
     private void saveProfile() {
         String name = JOptionPane.showInputDialog(this,
@@ -311,8 +304,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
                 UiText.get("profile.saved") + ": " + name,
                 UiText.get("dialog.about.title"),
                 JOptionPane.INFORMATION_MESSAGE);
-            profilePanel.refreshProfileList();
-            profilePanel.getProfileCombo().setSelectedItem(name.trim());
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this,
                 UiText.get("error.saveProfile") + ": " + ex.getMessage(),
@@ -349,7 +340,6 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
                 JOptionPane.ERROR_MESSAGE);
             return;
         }
-
         applyProfileToApp(profile);
         AppPreferences.setLastProfile(selected);
 

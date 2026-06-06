@@ -1,6 +1,7 @@
 package ch.interlis.ilivalidatordesktop.ui;
 
 import ch.interlis.ilivalidatordesktop.util.UiText;
+import com.formdev.flatlaf.FlatClientProperties;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -13,29 +14,28 @@ public class ValidationPanel extends JPanel {
 
     private final JButton validateButton;
     private final JButton optionsButton;
-    private final JButton resetButton;
-    private final JButton saveProfileButton;
-    private final JButton loadProfileButton;
     private final JLabel optionsSummaryLabel;
+    private final JButton menuButton;
+
+    private final JPopupMenu profileMenu;
+    private final JMenuItem saveItem;
+    private final JMenuItem loadItem;
+    private final JMenuItem resetItem;
 
     private boolean running = false;
     private boolean filesAvailable = false;
 
     public ValidationPanel() {
-        super(new MigLayout("insets 8 8 8 8, fillx", "[][grow][][12px][]", "[][]"));
+        super(new MigLayout("insets 8 8 8 8, fillx", "[][grow][][]", "[][]"));
 
         JLabel title = new JLabel(UiText.get("validation.title"));
         title.setFont(title.getFont().deriveFont(Font.BOLD, 14f));
-        add(title, "cell 0 0, span 5");
+        add(title, "cell 0 0, span 4");
 
         // Primary button
         validateButton = new JButton(UiText.get("button.validate"));
         validateButton.setFont(validateButton.getFont().deriveFont(Font.BOLD, 14f));
-        validateButton.putClientProperty("JButton.buttonType", "roundRect");
-        validateButton.putClientProperty("FlatLaf.style",
-            "background: @accentColor; foreground: #ffffff; borderColor: @accentColor;");
-        validateButton.setPreferredSize(new Dimension(190, 38));
-        validateButton.setMinimumSize(new Dimension(170, 36));
+        // Style applied dynamically; initially disabled
         validateButton.setEnabled(false);
         add(validateButton, "cell 0 1");
 
@@ -48,21 +48,28 @@ public class ValidationPanel extends JPanel {
         optionsButton = new JButton(UiText.get("button.showOptions"));
         add(optionsButton, "cell 2 1");
 
-        resetButton = new JButton(UiText.get("button.resetOptions"));
-        add(resetButton, "cell 4 1");
+        // Profile / preset menu (⋮)
+        menuButton = new JButton(UiText.get("button.profileMenu"));
+        profileMenu = new JPopupMenu();
+        saveItem = new JMenuItem(UiText.get("menu.saveProfile"));
+        loadItem = new JMenuItem(UiText.get("menu.loadProfile"));
+        resetItem = new JMenuItem(UiText.get("menu.resetProfile"));
+        profileMenu.add(saveItem);
+        profileMenu.add(loadItem);
+        profileMenu.addSeparator();
+        profileMenu.add(resetItem);
 
-        saveProfileButton = new JButton(UiText.get("button.saveProfile"));
-        add(saveProfileButton, "cell 2 0");
-
-        loadProfileButton = new JButton(UiText.get("button.loadProfile"));
-        add(loadProfileButton, "cell 4 0");
+        menuButton.addActionListener(e -> profileMenu.show(menuButton, 0, menuButton.getHeight()));
+        add(menuButton, "cell 3 1");
     }
 
     public JButton getValidateButton() { return validateButton; }
     public JButton getOptionsButton() { return optionsButton; }
-    public JButton getResetButton() { return resetButton; }
-    public JButton getSaveProfileButton() { return saveProfileButton; }
-    public JButton getLoadProfileButton() { return loadProfileButton; }
+    public JButton getMenuButton() { return menuButton; }
+
+    public JMenuItem getSaveProfileItem() { return saveItem; }
+    public JMenuItem getLoadProfileItem() { return loadItem; }
+    public JMenuItem getResetProfileItem() { return resetItem; }
 
     public void setFilesAvailable(boolean available) {
         this.filesAvailable = available;
@@ -80,11 +87,27 @@ public class ValidationPanel extends JPanel {
     }
 
     private void updateButtonStates() {
-        validateButton.setEnabled(filesAvailable && !running);
+        boolean canValidate = filesAvailable && !running;
+        validateButton.setEnabled(canValidate);
         optionsButton.setEnabled(!running);
-        resetButton.setEnabled(!running);
-        saveProfileButton.setEnabled(!running);
-        loadProfileButton.setEnabled(!running);
+        menuButton.setEnabled(!running);
+
+        if (canValidate) {
+            validateButton.putClientProperty(FlatClientProperties.STYLE,
+                "background: #3A5F8A; foreground: #ffffff; borderColor: #3A5F8A;");
+        } else {
+            validateButton.putClientProperty(FlatClientProperties.STYLE, null);
+        }
+
+        // Dynamic default button for the containing frame
+        Window w = SwingUtilities.getWindowAncestor(this);
+        if (w instanceof JFrame frame) {
+            if (canValidate) {
+                frame.getRootPane().setDefaultButton(validateButton);
+            } else if (frame.getRootPane().getDefaultButton() == validateButton) {
+                frame.getRootPane().setDefaultButton(null);
+            }
+        }
     }
 
     public void setOptionsSummary(String summary) {
