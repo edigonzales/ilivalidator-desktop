@@ -28,6 +28,7 @@ dependencies {
     implementation 'ch.interlis:ili2c-tool:5.6.8'
     implementation 'ch.interlis:ili2c-core:5.6.8'
     implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'org.apache.groovy:groovy:4.0.22'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
