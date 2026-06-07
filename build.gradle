@@ -68,7 +68,7 @@ publishing {
     }
     repositories {
         maven {
-            name = 'ilivalidatorGuruSnapshots'
+            name = 'interlisGuruSnapshots'
             url = uri(mavenSnapshotUrl)
             credentials(PasswordCredentials) {
                 username = mavenUsername.orNull
