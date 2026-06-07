@@ -1,10 +1,17 @@
 plugins {
     id 'application'
     id 'java'
+    id 'maven-publish'
 }
 
-group = 'ch.interlis'
+group = 'ch.so.agi'
 version = '0.1.0-SNAPSHOT'
+
+def mavenSnapshotUrl = 'https://jars.interlis.guru/snapshots'
+def mavenUsername = providers.gradleProperty('mavenUsername')
+    .orElse(providers.environmentVariable('MAVEN_USERNAME'))
+def mavenPassword = providers.gradleProperty('mavenPassword')
+    .orElse(providers.environmentVariable('MAVEN_PASSWORD'))
 
 repositories {
     mavenCentral()
@@ -42,6 +49,32 @@ application {
 
 tasks.named('test') {
     useJUnitPlatform()
+}
+
+tasks.named('distZip', Zip) {
+    archiveFileName = "ilivalidator-desktop-${project.version}-bindist.zip"
+}
+
+publishing {
+    publications {
+        bindist(MavenPublication) {
+            artifactId = 'ilivalidator-desktop'
+            artifact(tasks.named('distZip')) {
+                classifier = 'bindist'
+                extension = 'zip'
+            }
+        }
+    }
+    repositories {
+        maven {
+            name = 'ilivalidatorGuruSnapshots'
+            url = uri(mavenSnapshotUrl)
+            credentials(PasswordCredentials) {
+                username = mavenUsername.orNull
+                password = mavenPassword.orNull
+            }
+        }
+    }
 }
 
 tasks.named('run', JavaExec) {
