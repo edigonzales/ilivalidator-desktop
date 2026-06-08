@@ -10,6 +10,7 @@ import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.TrustManager;
+import ch.interlis.ilivalidatordesktop.ui.workshop.RuleWorkshopFrame;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import com.formdev.flatlaf.FlatClientProperties;
 import net.miginfocom.swing.MigLayout;
@@ -181,6 +182,10 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         JMenuItem settingsItem = new JMenuItem(UiText.get("menu.settings"));
         settingsItem.addActionListener(e -> showSettingsDialog());
         extrasMenu.add(settingsItem);
+        extrasMenu.addSeparator();
+        JMenuItem workshopItem = new JMenuItem(UiText.get("workshop.menu"));
+        workshopItem.addActionListener(e -> openRuleWorkshop());
+        extrasMenu.add(workshopItem);
         menuBar.add(extrasMenu);
 
         JMenu helpMenu = new JMenu(UiText.get("menu.help"));
@@ -453,6 +458,11 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     private void showAboutDialog() {
         AboutDialog dialog = new AboutDialog(this);
         dialog.setVisible(true);
+    }
+
+    private void openRuleWorkshop() {
+        RuleWorkshopFrame workshop = new RuleWorkshopFrame();
+        workshop.setVisible(true);
     }
 
     // --- Validation ---

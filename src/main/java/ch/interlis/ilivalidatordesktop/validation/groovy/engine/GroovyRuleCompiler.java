@@ -58,7 +58,7 @@ public final class GroovyRuleCompiler {
         return compile(file, source, fileName);
     }
 
-    RuleCompilationResult compile(Path file, String source, String fileName) {
+    public RuleCompilationResult compile(Path file, String source, String fileName) {
         GroovyCodeSource codeSource = new GroovyCodeSource(
             source, fileName, "");
 
