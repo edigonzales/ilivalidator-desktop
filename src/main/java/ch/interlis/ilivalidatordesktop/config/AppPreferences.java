@@ -39,6 +39,7 @@ public class AppPreferences {
     private static final String KEY_REMEMBER_WINDOW = "rememberWindow";
     private static final String KEY_LOAD_LAST_PROFILE = "loadLastProfile";
     private static final String KEY_LAST_PROFILE = "lastProfile";
+    private static final String KEY_LAST_RULE_FILE = "lastRuleFile";
 
     // Default repositories per spec: %ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels
     private static final String DEFAULT_REPOSITORIES = "%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels";
@@ -163,6 +164,16 @@ public class AppPreferences {
         return PREFS.get(KEY_LAST_DIR, "");
     }
 
+    // --- Last rule file ---
+
+    public static void saveLastRuleFile(String path) {
+        PREFS.put(KEY_LAST_RULE_FILE, path != null ? path : "");
+    }
+
+    public static String getLastRuleFile() {
+        return PREFS.get(KEY_LAST_RULE_FILE, "");
+    }
+
     // --- Reset ---
 
     public static void resetToDefaults() {
@@ -173,6 +184,7 @@ public class AppPreferences {
         PREFS.remove(KEY_LOOK_AND_FEEL);
         PREFS.remove(KEY_REMEMBER_WINDOW);
         PREFS.remove(KEY_LOAD_LAST_PROFILE);
+        PREFS.remove(KEY_LAST_RULE_FILE);
         // Keep window bounds and last directory/profile name
     }
 }

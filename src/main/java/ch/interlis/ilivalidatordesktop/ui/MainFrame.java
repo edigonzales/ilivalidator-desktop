@@ -43,6 +43,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
     private final TransferFilesPanel transferPanel;
     private final ProfilePanel profilePanel;
+    private final GroovyRulesPanel groovyRulesPanel;
     private final ValidationPanel validationPanel;
     private final ResultPanel resultPanel;
     private final IlivalidatorFacade facade = new IlivalidatorFacade();
@@ -59,6 +60,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         transferPanel = new TransferFilesPanel();
         profilePanel = new ProfilePanel();
+        groovyRulesPanel = new GroovyRulesPanel();
         validationPanel = new ValidationPanel();
         resultPanel = new ResultPanel();
 
@@ -67,6 +69,12 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         // Phase 5: auto-load last profile if configured
         maybeLoadLastProfile();
+
+        // Phase 5: restore last rule file
+        String lastRuleFile = AppPreferences.getLastRuleFile();
+        if (!lastRuleFile.isBlank()) {
+            groovyRulesPanel.setRuleFilePath(lastRuleFile);
+        }
     }
 
     private void initialize() {
@@ -100,11 +108,12 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         JPanel inputPanel = new JPanel(new MigLayout(
             "insets 10 14 10 14, fillx, wrap, gap 10",
             "[grow]",
-            "[][][]"
+            "[][][][]"
         ));
         inputPanel.add(transferPanel, "cell 0 0, growx");
         inputPanel.add(profilePanel, "cell 0 1, growx");
-        inputPanel.add(validationPanel, "cell 0 2, growx");
+        inputPanel.add(groovyRulesPanel, "cell 0 2, growx");
+        inputPanel.add(validationPanel, "cell 0 3, growx");
 
         JScrollPane inputScroll = new JScrollPane(inputPanel,
             ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
@@ -288,6 +297,8 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             ? profile.getPluginFolder() : "";
 
         validationPanel.setOptionsSummary(formatOptionsSummary(currentAdvancedOptions));
+
+        groovyRulesPanel.setRuleFilePath(profile.getGroovyRuleFile());
     }
 
     private void resetProfile() {
@@ -297,6 +308,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         currentAdvancedOptions = new ValidationOptions();
         validationPanel.setOptionsSummary(UiText.get("validation.optionsSummaryDefault"));
+        groovyRulesPanel.clear();
     }
 
     // --- Profile Save / Load (actions wired from ⋮ menu in ValidationPanel) ---
@@ -397,6 +409,9 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         profile.setModelDirectories(AppPreferences.getRepositories());
         profile.setProxyHost(AppPreferences.getProxyHost());
         profile.setProxyPort(AppPreferences.getProxyPort());
+
+        Path ruleFile = groovyRulesPanel.getRuleFilePath();
+        profile.setGroovyRuleFile(ruleFile != null ? ruleFile.toString() : null);
 
         return profile;
     }
@@ -503,7 +518,8 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         }
 
         try {
-            facade.runValidation(new ValidationRunRequest(files, options), this);
+            Path ruleFile = groovyRulesPanel.getRuleFilePath();
+            facade.runValidation(new ValidationRunRequest(files, options, ruleFile), this);
         } catch (IllegalStateException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(),
                 UiText.get("error.title"), JOptionPane.INFORMATION_MESSAGE);

@@ -1,13 +1,21 @@
 package ch.interlis.ilivalidatordesktop.core;
 
 import ch.ehi.basics.settings.Settings;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.GroovyRuleCompiler;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleCompilationResult;
+import ch.interlis.ilivalidatordesktop.validation.groovy.ilivalidator.GroovyValidationPreparer;
+import ch.interlis.ilivalidatordesktop.validation.groovy.ilivalidator.PreparedGroovyValidation;
 import org.interlis2.validator.Validator;
 
 import javax.swing.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Facade that executes validation in a background thread using SwingWorker.
@@ -44,12 +52,17 @@ public class IlivalidatorFacade {
                 listener.onStarted();
 
                 logListener.register();
+                PreparedGroovyValidation preparedGroovy = null;
                 try {
                     publish("Validierung gestartet\u2026");
 
                     List<String> dataFiles = request.dataFiles();
                     ValidationOptions options = request.options();
                     Settings settings = SettingsMapper.toSettings(options);
+
+                    if (request.ruleFile() != null) {
+                        preparedGroovy = prepareGroovyValidation(request, options, settings);
+                    }
 
                     String[] filesArray = dataFiles.toArray(new String[0]);
                     boolean ok = Validator.runValidation(filesArray, settings);
@@ -67,6 +80,9 @@ public class IlivalidatorFacade {
                         buildMetadata(dataFiles, ok, duration)
                     );
                 } finally {
+                    if (preparedGroovy != null) {
+                        try { preparedGroovy.close(); } catch (Exception ignored) {}
+                    }
                     logListener.unregister();
                 }
             }
@@ -90,6 +106,51 @@ public class IlivalidatorFacade {
         };
 
         currentWorker.execute();
+    }
+
+    private static PreparedGroovyValidation prepareGroovyValidation(
+        ValidationRunRequest request,
+        ValidationOptions options,
+        Settings settings) {
+
+        GroovyRuleCompiler compiler = new GroovyRuleCompiler();
+        RuleCompilationResult compilation = compiler.compile(request.ruleFile());
+
+        if (!compilation.success()) {
+            String errorMsg = compilation.diagnostics().stream()
+                .map(d -> d.toString())
+                .collect(Collectors.joining("\n"));
+            compiler.close();
+            throw new RuntimeException("Regelkompilierung fehlgeschlagen:\n" + errorMsg);
+        }
+
+        List<Path> modelDirs = resolveModelDirectories(options, request.dataFiles());
+
+        PreparedGroovyValidation prepared = GroovyValidationPreparer.prepare(
+            compilation.ruleSet().orElseThrow(), modelDirs);
+
+        GroovyValidationPreparer.contributeToSettings(settings, prepared);
+
+        return prepared;
+    }
+
+    private static List<Path> resolveModelDirectories(ValidationOptions options, List<String> dataFiles) {
+        List<Path> modelDirs = new ArrayList<>();
+        if (options.modelDirectories != null) {
+            for (String dir : options.modelDirectories) {
+                Path p = Path.of(dir);
+                if (Files.isDirectory(p)) {
+                    modelDirs.add(p);
+                }
+            }
+        }
+        if (!dataFiles.isEmpty()) {
+            Path firstFileParent = Path.of(dataFiles.get(0)).getParent();
+            if (firstFileParent != null && Files.isDirectory(firstFileParent)) {
+                modelDirs.add(firstFileParent);
+            }
+        }
+        return modelDirs;
     }
 
     private static HashMap<String, String> buildMetadata(List<String> files, boolean ok, Duration duration) {

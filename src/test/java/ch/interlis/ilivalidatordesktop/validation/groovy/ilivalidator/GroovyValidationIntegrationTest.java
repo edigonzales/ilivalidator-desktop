@@ -237,4 +237,194 @@ class GroovyValidationIntegrationTest {
         assertTrue(resultsWithoutTitle.stream().anyMatch(r -> r.isFailed()),
             "Object without title should fail: " + resultsWithoutTitle);
     }
+
+    @Test
+    void e2eWithRealPluginValidData() throws Exception {
+        GroovyRuleCompiler compiler = new GroovyRuleCompiler();
+        RuleCompilationResult compilation = compiler.compile(
+            GROOVY_DIR.resolve("e2e-title-present.groovy"));
+
+        assertTrue(compilation.success(),
+            "Rule compilation failed: " + compilation.diagnostics());
+        RuleSet ruleSet = compilation.ruleSet().orElseThrow();
+
+        try (PreparedGroovyValidation prepared =
+            GroovyValidationPreparer.prepare(ruleSet, List.of(MODELS_DIR))
+        ) {
+            Path tempModelDir = Files.createTempDirectory("groovy-phase5-");
+            try {
+                String runtimeModel = Files.readString(
+                    Path.of("src/main/resources/ch/interlis/ilivalidatordesktop/validation/groovy/GroovyValidationRuntime.ili"));
+                Files.writeString(tempModelDir.resolve("GroovyValidationRuntime.ili"),
+                    runtimeModel.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                Files.writeString(
+                    tempModelDir.resolve(prepared.generatedModel().modelName() + ".ili"),
+                    prepared.generatedModel().iliContent().replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                String exampleContent = Files.readString(MODELS_DIR.resolve("ExampleModel.ili"));
+                Files.writeString(tempModelDir.resolve("ExampleModel.ili"),
+                    exampleContent.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+
+                Settings settings = new Settings();
+                settings.setValue("org.interlis2.validator.modelNames",
+                    "Example;GroovyValidationRuntime;" + prepared.generatedModel().modelName());
+                settings.setValue("org.interlis2.validator.ilidirs",
+                    tempModelDir.toAbsolutePath().toString()
+                        + ";%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels");
+
+                GroovyValidationPreparer.contributeToSettings(settings, prepared);
+
+                String xtfPath = DATA_DIR.resolve("Example-valid.xtf")
+                    .toAbsolutePath().toString();
+
+                List<String> messages = new CopyOnWriteArrayList<>();
+                LogListener listener = event -> {
+                    messages.add(EhiLogger.kindToString(event.getEventKind())
+                        + ": " + event.getEventMsg());
+                };
+                EhiLogger.getInstance().addListener(listener);
+
+                boolean ok;
+                try {
+                    ok = Validator.runValidation(new String[]{xtfPath}, settings);
+                } finally {
+                    EhiLogger.getInstance().removeListener(listener);
+                }
+
+                assertTrue(ok,
+                    "Valid data should pass with Groovy rules. Messages: " + messages);
+
+            } finally {
+                try { Files.walk(tempModelDir).sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} }); }
+                catch (Exception ignored) {}
+            }
+        }
+    }
+
+    @Test
+    void e2eWithRealPluginInvalidData() throws Exception {
+        GroovyRuleCompiler compiler = new GroovyRuleCompiler();
+        RuleCompilationResult compilation = compiler.compile(
+            GROOVY_DIR.resolve("e2e-title-present.groovy"));
+
+        assertTrue(compilation.success(),
+            "Rule compilation failed: " + compilation.diagnostics());
+        RuleSet ruleSet = compilation.ruleSet().orElseThrow();
+
+        try (PreparedGroovyValidation prepared =
+            GroovyValidationPreparer.prepare(ruleSet, List.of(MODELS_DIR))
+        ) {
+            Path tempModelDir = Files.createTempDirectory("groovy-phase5-");
+            try {
+                String runtimeModel = Files.readString(
+                    Path.of("src/main/resources/ch/interlis/ilivalidatordesktop/validation/groovy/GroovyValidationRuntime.ili"));
+                Files.writeString(tempModelDir.resolve("GroovyValidationRuntime.ili"),
+                    runtimeModel.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                Files.writeString(
+                    tempModelDir.resolve(prepared.generatedModel().modelName() + ".ili"),
+                    prepared.generatedModel().iliContent().replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                String exampleContent = Files.readString(MODELS_DIR.resolve("ExampleModel.ili"));
+                Files.writeString(tempModelDir.resolve("ExampleModel.ili"),
+                    exampleContent.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+
+                Settings settings = new Settings();
+                settings.setValue("org.interlis2.validator.modelNames",
+                    "Example;GroovyValidationRuntime;" + prepared.generatedModel().modelName());
+                settings.setValue("org.interlis2.validator.ilidirs",
+                    tempModelDir.toAbsolutePath().toString()
+                        + ";%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels");
+
+                GroovyValidationPreparer.contributeToSettings(settings, prepared);
+
+                String xtfPath = DATA_DIR.resolve("Example-missing-title.xtf")
+                    .toAbsolutePath().toString();
+
+                List<String> messages = new CopyOnWriteArrayList<>();
+                LogListener listener = event -> {
+                    messages.add(EhiLogger.kindToString(event.getEventKind())
+                        + ": " + event.getEventMsg());
+                };
+                EhiLogger.getInstance().addListener(listener);
+
+                boolean ok;
+                try {
+                    ok = Validator.runValidation(new String[]{xtfPath}, settings);
+                } finally {
+                    EhiLogger.getInstance().removeListener(listener);
+                }
+
+                assertFalse(ok,
+                    "Invalid data with missing title should fail. Messages: " + messages);
+
+            } finally {
+                try { Files.walk(tempModelDir).sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} }); }
+                catch (Exception ignored) {}
+            }
+        }
+    }
+
+    @Test
+    void e2eMultipleRules() throws Exception {
+        GroovyRuleCompiler compiler = new GroovyRuleCompiler();
+        RuleCompilationResult compilation = compiler.compile(
+            GROOVY_DIR.resolve("e2e-multi-rule.groovy"));
+
+        assertTrue(compilation.success(),
+            "Multi-rule compilation failed: " + compilation.diagnostics());
+        RuleSet ruleSet = compilation.ruleSet().orElseThrow();
+        assertEquals(2, ruleSet.rules().size());
+
+        try (PreparedGroovyValidation prepared =
+            GroovyValidationPreparer.prepare(ruleSet, List.of(MODELS_DIR))
+        ) {
+            Path tempModelDir = Files.createTempDirectory("groovy-phase5-");
+            try {
+                String runtimeModel = Files.readString(
+                    Path.of("src/main/resources/ch/interlis/ilivalidatordesktop/validation/groovy/GroovyValidationRuntime.ili"));
+                Files.writeString(tempModelDir.resolve("GroovyValidationRuntime.ili"),
+                    runtimeModel.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                Files.writeString(
+                    tempModelDir.resolve(prepared.generatedModel().modelName() + ".ili"),
+                    prepared.generatedModel().iliContent().replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+                String exampleContent = Files.readString(MODELS_DIR.resolve("ExampleModel.ili"));
+                Files.writeString(tempModelDir.resolve("ExampleModel.ili"),
+                    exampleContent.replace("INTERLIS 2.4;", "INTERLIS 2.3;"));
+
+                Settings settings = new Settings();
+                settings.setValue("org.interlis2.validator.modelNames",
+                    "Example;GroovyValidationRuntime;" + prepared.generatedModel().modelName());
+                settings.setValue("org.interlis2.validator.ilidirs",
+                    tempModelDir.toAbsolutePath().toString()
+                        + ";%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels");
+
+                GroovyValidationPreparer.contributeToSettings(settings, prepared);
+
+                String xtfPath = DATA_DIR.resolve("Example-missing-title.xtf")
+                    .toAbsolutePath().toString();
+
+                List<String> messages = new CopyOnWriteArrayList<>();
+                LogListener listener = event -> {
+                    messages.add(EhiLogger.kindToString(event.getEventKind())
+                        + ": " + event.getEventMsg());
+                };
+                EhiLogger.getInstance().addListener(listener);
+
+                boolean ok;
+                try {
+                    ok = Validator.runValidation(new String[]{xtfPath}, settings);
+                } finally {
+                    EhiLogger.getInstance().removeListener(listener);
+                }
+
+                assertFalse(ok,
+                    "Multi-rule validation with missing title should fail. Messages: " + messages);
+
+            } finally {
+                try { Files.walk(tempModelDir).sorted(java.util.Comparator.reverseOrder())
+                    .forEach(p -> { try { Files.deleteIfExists(p); } catch (Exception ignored) {} }); }
+                catch (Exception ignored) {}
+            }
+        }
+    }
 }

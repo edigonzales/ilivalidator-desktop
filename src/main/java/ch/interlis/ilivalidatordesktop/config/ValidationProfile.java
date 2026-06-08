@@ -63,6 +63,9 @@ public class ValidationProfile {
     private String proxyHost;
     private String proxyPort;
 
+    // --- Groovy rules ---
+    private String groovyRuleFile;
+
     public ValidationProfile() {
         this.createdAt = System.currentTimeMillis();
         this.updatedAt = this.createdAt;
@@ -168,4 +171,7 @@ public class ValidationProfile {
 
     public String getProxyPort() { return proxyPort; }
     public void setProxyPort(String proxyPort) { this.proxyPort = proxyPort; }
+
+    public String getGroovyRuleFile() { return groovyRuleFile; }
+    public void setGroovyRuleFile(String groovyRuleFile) { this.groovyRuleFile = groovyRuleFile; }
 }
