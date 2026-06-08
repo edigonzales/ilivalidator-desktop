@@ -14,7 +14,7 @@ import java.util.Set;
 
 public final class ValidationModelGenerator {
 
-    static final String RUNTIME_MODEL_NAME = "GroovyValidationRuntime";
+    public static final String RUNTIME_MODEL_NAME = "GroovyValidationRuntime";
     static final String MODEL_PREFIX = "GeneratedGroovyValidation_";
     static final String MODEL_AT = "https://example.org/ilivalidator-desktop";
 
@@ -68,7 +68,7 @@ public final class ValidationModelGenerator {
 
         StringBuilder ili = new StringBuilder();
         ili.append("INTERLIS 2.4;\n\n");
-        ili.append("MODEL ").append(modelName).append("\n");
+        ili.append("CONTRACTED MODEL ").append(modelName).append("\n");
         ili.append("  AT \"").append(MODEL_AT).append("\"\n");
         ili.append("  VERSION \"").append(LocalDate.now()).append("\" =\n\n");
 
@@ -123,7 +123,7 @@ public final class ValidationModelGenerator {
                 ili.append("      ALL OF ").append(rvi.parsed().className()).append(";\n\n");
 
                 ili.append("      !!@ name = ").append(rvi.rule().id().value()).append("\n");
-                ili.append("      !!@ ilivalid.msg_de = \"").append(escapeIliString(rvi.rule().message())).append("\"\n");
+                ili.append("      !!@ ilivalid.msg = \"").append(escapeIliString(rvi.rule().message())).append("\"\n");
 
                 String constraintType = rvi.rule().severity() == RuleSeverity.WARNING
                     ? "CONSTRAINT"

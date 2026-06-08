@@ -1,0 +1,8 @@
+<?xml version='1.0' encoding='UTF-8'?><TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+<HEADERSECTION SENDER="ilivalidator-desktop-test" VERSION="2.3"><MODELS><MODEL NAME="Example" VERSION="2026-01-01" URI="https://example.org/ilivalidator-desktop-test"/></MODELS></HEADERSECTION>
+<DATASECTION>
+<Example.Topic BID="Example.Topic">
+<Example.Topic.Dataset TID="dataset-valid-01"><title>Test Dataset With Title</title><identifier>DS-001</identifier><description>A valid dataset</description><publicationDate>2026-06-01</publicationDate><status>published</status></Example.Topic.Dataset>
+</Example.Topic>
+</DATASECTION>
+</TRANSFER>

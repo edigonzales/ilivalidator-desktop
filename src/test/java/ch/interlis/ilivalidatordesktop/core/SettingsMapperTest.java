@@ -19,7 +19,7 @@ class SettingsMapperTest {
         Settings s = SettingsMapper.toSettings(opts);
         assertNotNull(s);
         // No keys should be set for entirely empty options
-        assertNull(s.getValue("org.interlis2.validator.models"));
+        assertNull(s.getValue("org.interlis2.validator.modelNames"));
     }
 
     @Test
@@ -27,7 +27,7 @@ class SettingsMapperTest {
         ValidationOptions opts = new ValidationOptions();
         opts.modelNames = List.of("ModelA", "ModelB");
         Settings s = SettingsMapper.toSettings(opts);
-        assertEquals("ModelA;ModelB", s.getValue("org.interlis2.validator.models"));
+        assertEquals("ModelA;ModelB", s.getValue("org.interlis2.validator.modelNames"));
     }
 
     @Test

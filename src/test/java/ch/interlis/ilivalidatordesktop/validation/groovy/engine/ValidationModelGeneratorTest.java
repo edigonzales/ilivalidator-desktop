@@ -67,7 +67,7 @@ class ValidationModelGeneratorTest {
 
         String ili = result.iliContent();
         assertTrue(ili.contains("INTERLIS 2.4;"));
-        assertTrue(ili.contains("MODEL " + result.modelName()));
+        assertTrue(ili.contains("CONTRACTED MODEL " + result.modelName()));
         assertTrue(ili.contains("IMPORTS"));
         assertTrue(ili.contains("Example"));
         assertTrue(ili.contains("GroovyValidationRuntime"));
@@ -78,7 +78,7 @@ class ValidationModelGeneratorTest {
         assertTrue(ili.contains("PROJECTION OF Example.Topic.Dataset"));
         assertTrue(ili.contains("ALL OF Dataset"));
         assertTrue(ili.contains("!!@ name = title-present"));
-        assertTrue(ili.contains("!!@ ilivalid.msg_de = \"The title is required.\""));
+        assertTrue(ili.contains("!!@ ilivalid.msg = \"The title is required.\""));
         assertTrue(ili.contains("MANDATORY CONSTRAINT"));
         assertTrue(ili.contains("GroovyValidationRuntime.check(\"title-present\")"));
 
@@ -208,7 +208,7 @@ class ValidationModelGeneratorTest {
         String ili = result.iliContent();
 
         assertTrue(ili.contains("!!@ name = my-rule-1"));
-        assertTrue(ili.contains("!!@ ilivalid.msg_de = \"Some error message with \\\"quotes\\\".\""));
+        assertTrue(ili.contains("!!@ ilivalid.msg = \"Some error message with \\\"quotes\\\".\""));
     }
 
     @Test

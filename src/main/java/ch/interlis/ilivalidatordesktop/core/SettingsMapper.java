@@ -26,7 +26,7 @@ public final class SettingsMapper {
         Settings s = new Settings();
 
         // --- Models ---
-        setIfNotEmpty(s, "org.interlis2.validator.models", joinSemicolon(opts.modelNames));
+        setIfNotEmpty(s, "org.interlis2.validator.modelNames", joinSemicolon(opts.modelNames));
         setIfNotEmpty(s, "org.interlis2.validator.ilidirs", joinSemicolon(opts.modelDirectories));
 
         // --- Reference data ---
