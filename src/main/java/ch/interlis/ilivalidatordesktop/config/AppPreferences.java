@@ -1,5 +1,10 @@
 package ch.interlis.ilivalidatordesktop.config;
 
+import com.google.gson.Gson;
+import com.google.gson.reflect.TypeToken;
+
+import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.prefs.Preferences;
@@ -40,6 +45,7 @@ public class AppPreferences {
     private static final String KEY_LOAD_LAST_PROFILE = "loadLastProfile";
     private static final String KEY_LAST_PROFILE = "lastProfile";
     private static final String KEY_LAST_RULE_FILE = "lastRuleFile";
+    private static final String KEY_RULE_FILES = "ruleFiles";
 
     // Default repositories per spec: %ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels
     private static final String DEFAULT_REPOSITORIES = "%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels";
@@ -172,6 +178,40 @@ public class AppPreferences {
 
     public static String getLastRuleFile() {
         return PREFS.get(KEY_LAST_RULE_FILE, "");
+    }
+
+    // --- Rule files (multiple, persisted as JSON) ---
+
+    private static final Gson GSON = new Gson();
+    private static final Type RULE_FILES_TYPE = new TypeToken<List<RuleFileEntry>>() {}.getType();
+
+    public static void saveRuleFiles(List<RuleFileEntry> entries) {
+        if (entries == null || entries.isEmpty()) {
+            PREFS.remove(KEY_RULE_FILES);
+            return;
+        }
+        PREFS.put(KEY_RULE_FILES, GSON.toJson(entries));
+    }
+
+    public static List<RuleFileEntry> getRuleFiles() {
+        String json = PREFS.get(KEY_RULE_FILES, "");
+        if (json.isBlank()) {
+            // Migration: if old lastRuleFile exists, create a single entry
+            String legacyPath = getLastRuleFile();
+            if (!legacyPath.isBlank()) {
+                RuleFileEntry entry = RuleFileEntry.of(legacyPath);
+                entry.setTrusted(true); // existing user already trusts it
+                List<RuleFileEntry> list = new ArrayList<>();
+                list.add(entry);
+                saveRuleFiles(list);
+        PREFS.remove(KEY_LAST_RULE_FILE);
+        PREFS.remove(KEY_RULE_FILES);
+                return list;
+            }
+            return new ArrayList<>();
+        }
+        List<RuleFileEntry> entries = GSON.fromJson(json, RULE_FILES_TYPE);
+        return entries != null ? entries : new ArrayList<>();
     }
 
     // --- Reset ---

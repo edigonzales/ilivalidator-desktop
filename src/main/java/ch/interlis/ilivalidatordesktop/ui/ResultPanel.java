@@ -2,12 +2,14 @@ package ch.interlis.ilivalidatordesktop.ui;
 
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
 import ch.interlis.ilivalidatordesktop.util.UiText;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleCompilationResult;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 /**
  * Panel displaying validation results: status banner and tabbed content.
@@ -23,6 +25,7 @@ public class ResultPanel extends JPanel {
     private final OverviewPanel overviewPanel;
     private final MessagesTablePanel messagesPanel;
     private final RawLogPanel rawLogPanel;
+    private final DiagnosticsPanel groovyDiagnosticsPanel;
     private final JPanel emptyPanel;
 
     private boolean userRequestedDetails = false;
@@ -33,13 +36,11 @@ public class ResultPanel extends JPanel {
     private static final Color COLOR_ERROR_FG   = new Color(0xB71C1C);
     private static final Color COLOR_ERROR_BG   = new Color(0xFFEBEE);
     private static final Color COLOR_EMPTY_FG   = new Color(0x757575);
-    private static final Color COLOR_EMPTY_BG   = new Color(0xFAFAFA);
 
     public ResultPanel() {
         super(new MigLayout("insets 0, fill, wrap, hidemode 3", "[grow]", "[][]"));
         setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(0xCCCCCC)));
 
-        // --- Banner row ---
         bannerPanel = new JPanel(new BorderLayout());
         bannerPanel.setVisible(false);
 
@@ -61,7 +62,6 @@ public class ResultPanel extends JPanel {
 
         add(bannerPanel, "cell 0 0, growx, aligny top, wrap");
 
-        // --- Empty state ---
         emptyPanel = new JPanel(new MigLayout("fill", "[grow]", "[top]"));
         JLabel emptyLabel = new JLabel(UiText.get("result.emptyState"));
         emptyLabel.setHorizontalAlignment(SwingConstants.CENTER);
@@ -69,16 +69,17 @@ public class ResultPanel extends JPanel {
         emptyPanel.add(emptyLabel, "cell 0 0");
         add(emptyPanel, "cell 0 1, grow, aligny top");
 
-        // --- Tabbed results ---
         tabbedPane = new JTabbedPane();
         tabbedPane.setVisible(false);
         overviewPanel = new OverviewPanel();
         messagesPanel = new MessagesTablePanel();
         rawLogPanel = new RawLogPanel();
+        groovyDiagnosticsPanel = new DiagnosticsPanel();
 
         tabbedPane.addTab(UiText.get("tab.overview"), overviewPanel);
         tabbedPane.addTab(UiText.get("tab.messages"), messagesPanel);
         tabbedPane.addTab(UiText.get("tab.rawlog"), rawLogPanel);
+        tabbedPane.addTab(UiText.get("tab.groovyDiagnostics"), groovyDiagnosticsPanel);
 
         add(tabbedPane, "cell 0 1, grow, aligny top");
     }
@@ -111,6 +112,7 @@ public class ResultPanel extends JPanel {
             overviewPanel.setRunning();
             messagesPanel.clear();
             rawLogPanel.clear();
+            groovyDiagnosticsPanel.clear();
             resetTabTitles();
             tabbedPane.setSelectedIndex(0);
             revalidate();
@@ -120,6 +122,16 @@ public class ResultPanel extends JPanel {
 
     public void setLogFilePath(String path) {
         this.lastLogFilePath = path != null ? path : "";
+    }
+
+    public void setGroovyDiagnostics(List<RuleCompilationResult.Diagnostic> diagnostics) {
+        SwingUtilities.invokeLater(() -> {
+            groovyDiagnosticsPanel.setDiagnostics(diagnostics, List.of());
+            tabbedPane.setTitleAt(3, UiText.get("tab.groovyDiagnostics")
+                + " (" + diagnostics.size() + ")");
+            revalidate();
+            repaint();
+        });
     }
 
     public void setResult(ValidationRunResult result) {
@@ -162,7 +174,6 @@ public class ResultPanel extends JPanel {
                     detailsToggleButton.setVisible(false);
                     tabbedPane.setSelectedComponent(messagesPanel);
                 } else {
-                    // Failed but no structured errors
                     statusLabel.setText("\u2717 " + UiText.get("status.failed")
                         + "   " + UiText.get("result.noStructuredErrors")
                         + "   \u2022 " + formatDuration(result.duration().toMillis())
@@ -176,9 +187,6 @@ public class ResultPanel extends JPanel {
                 }
             }
 
-            // Populate child panels in the *next* EDT pulse so the
-            // JTable inside MessagesTablePanel is fully laid-out after
-            // any tab-visibility changes above.
             SwingUtilities.invokeLater(() -> {
                 overviewPanel.setResult(result);
                 messagesPanel.setMessages(result.messages());
@@ -207,6 +215,7 @@ public class ResultPanel extends JPanel {
             overviewPanel.clear();
             messagesPanel.clear();
             rawLogPanel.clear();
+            groovyDiagnosticsPanel.clear();
             resetTabTitles();
             revalidate();
             repaint();
@@ -239,12 +248,14 @@ public class ResultPanel extends JPanel {
         tabbedPane.setTitleAt(0, UiText.get("tab.overview"));
         tabbedPane.setTitleAt(1, UiText.get("tab.messages") + " (" + messageCount + ")");
         tabbedPane.setTitleAt(2, UiText.get("tab.rawlog"));
+        tabbedPane.setTitleAt(3, UiText.get("tab.groovyDiagnostics"));
     }
 
     private void resetTabTitles() {
         tabbedPane.setTitleAt(0, UiText.get("tab.overview"));
         tabbedPane.setTitleAt(1, UiText.get("tab.messages"));
         tabbedPane.setTitleAt(2, UiText.get("tab.rawlog"));
+        tabbedPane.setTitleAt(3, UiText.get("tab.groovyDiagnostics"));
     }
 
     private String formatDuration(long millis) {

@@ -1,78 +1,86 @@
 package ch.interlis.ilivalidatordesktop.ui;
 
-import ch.interlis.ilivalidatordesktop.config.AppPreferences;
+import ch.interlis.ilivalidatordesktop.config.RuleFileEntry;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import java.awt.*;
-import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
-/**
- * Compact panel for selecting a Groovy validation rules file.
- *
- * <p>Phase 5 minimal integration: single file selection with browse button.
- * Follows the same pattern as {@link ProfilePanel}.</p>
- */
 public class GroovyRulesPanel extends JPanel {
 
-    private final JTextField ruleFileField = new JTextField(30);
-    private final JButton chooseButton = new JButton(UiText.get("groovy.choose"));
+    private final JLabel summaryLabel;
+    private final JButton manageButton;
+    private List<RuleFileEntry> entries = new ArrayList<>();
 
     public GroovyRulesPanel() {
         super(new MigLayout("insets 8 8 8 8, fillx, wrap",
-            "[][grow][]",
+            "[grow][][]",
             "[][]"));
         initialize();
-        addRuleRow();
-        chooseButton.addActionListener(e -> chooseRuleFile());
-    }
-
-    private void initialize() {
         JLabel title = new JLabel(UiText.get("groovy.title"));
         title.setFont(title.getFont().deriveFont(Font.BOLD, 14f));
         add(title, "cell 0 0, span 3");
+
+        summaryLabel = new JLabel(UiText.get("groovy.dialog.none"));
+        summaryLabel.setForeground(Color.GRAY);
+        add(summaryLabel, "cell 1 1");
+
+        manageButton = new JButton(UiText.get("button.manage") + " …");
+        manageButton.addActionListener(e -> openManageDialog());
+        add(manageButton, "cell 2 1");
+
+        updateSummary();
     }
 
-    private void addRuleRow() {
-        ruleFileField.setEditable(false);
-        add(ruleFileField, "cell 1 1, growx");
-        add(chooseButton, "cell 2 1");
+    private void initialize() {
+        // empty
     }
 
-    private void chooseRuleFile() {
-        JFileChooser chooser = new JFileChooser();
-        String lastDir = AppPreferences.getLastDirectory();
-        if (!lastDir.isBlank()) {
-            chooser.setCurrentDirectory(new File(lastDir));
+    private void openManageDialog() {
+        GroovyRulesDialog dialog = new GroovyRulesDialog(
+            (Frame) SwingUtilities.getWindowAncestor(this),
+            new ArrayList<>(entries));
+        dialog.setVisible(true);
+        if (dialog.isSaved()) {
+            entries = new ArrayList<>(dialog.getEntries());
+            updateSummary();
         }
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
-            "Groovy (*.groovy)", "groovy"
-        ));
-        int result = chooser.showOpenDialog(this);
-        if (result == JFileChooser.APPROVE_OPTION) {
-            String path = chooser.getSelectedFile().getAbsolutePath();
-            ruleFileField.setText(path);
-            AppPreferences.saveLastDirectory(chooser.getCurrentDirectory().getAbsolutePath());
-            AppPreferences.saveLastRuleFile(path);
+    }
+
+    private void updateSummary() {
+        long enabledCount = entries.stream().filter(RuleFileEntry::isEnabled).count();
+        long total = entries.size();
+        if (total == 0) {
+            summaryLabel.setText(UiText.get("groovy.dialog.none"));
+            summaryLabel.setForeground(Color.GRAY);
+        } else {
+            summaryLabel.setText(
+                String.format(UiText.get("groovy.summary.count"), enabledCount, total));
+            summaryLabel.setForeground(UIManager.getColor("Label.foreground"));
         }
+        revalidate();
+        repaint();
     }
 
-    public Path getRuleFilePath() {
-        String text = ruleFileField.getText().trim();
-        return text.isEmpty() ? null : Path.of(text);
+    public List<RuleFileEntry> getEntries() {
+        return List.copyOf(entries);
     }
 
-    public void setRuleFilePath(String path) {
-        ruleFileField.setText(path != null ? path : "");
+    public void setEntries(List<RuleFileEntry> entries) {
+        this.entries = entries != null ? new ArrayList<>(entries) : new ArrayList<>();
+        updateSummary();
     }
 
     public void clear() {
-        ruleFileField.setText("");
+        entries.clear();
+        updateSummary();
     }
 
     public boolean isEmpty() {
-        return ruleFileField.getText().trim().isEmpty();
+        return entries.isEmpty();
     }
 }

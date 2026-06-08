@@ -1,8 +1,9 @@
 package ch.interlis.ilivalidatordesktop.core;
 
 import ch.ehi.basics.settings.Settings;
-import ch.interlis.ilivalidatordesktop.validation.groovy.engine.GroovyRuleCompiler;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.MultiRuleCompiler;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleCompilationResult;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleSet;
 import ch.interlis.ilivalidatordesktop.validation.groovy.ilivalidator.GroovyValidationPreparer;
 import ch.interlis.ilivalidatordesktop.validation.groovy.ilivalidator.PreparedGroovyValidation;
 import org.interlis2.validator.Validator;
@@ -53,6 +54,7 @@ public class IlivalidatorFacade {
 
                 logListener.register();
                 PreparedGroovyValidation preparedGroovy = null;
+                List<RuleCompilationResult.Diagnostic> groovyDiags = List.of();
                 try {
                     publish("Validierung gestartet\u2026");
 
@@ -60,8 +62,15 @@ public class IlivalidatorFacade {
                     ValidationOptions options = request.options();
                     Settings settings = SettingsMapper.toSettings(options);
 
-                    if (request.ruleFile() != null) {
-                        preparedGroovy = prepareGroovyValidation(request, options, settings);
+                    List<Path> enabledRuleFiles = request.ruleSetReferences().stream()
+                        .filter(RuleSetReference::enabled)
+                        .map(RuleSetReference::path)
+                        .collect(Collectors.toList());
+
+                    if (!enabledRuleFiles.isEmpty()) {
+                        var prepResult = prepareGroovyValidation(enabledRuleFiles, options, dataFiles, settings);
+                        groovyDiags = prepResult.diagnostics();
+                        preparedGroovy = prepResult.prepared();
                     }
 
                     String[] filesArray = dataFiles.toArray(new String[0]);
@@ -77,7 +86,8 @@ public class IlivalidatorFacade {
                         duration,
                         logListener.getMessages(),
                         logListener.getRawLog(),
-                        buildMetadata(dataFiles, ok, duration)
+                        buildMetadata(dataFiles, ok, duration),
+                        groovyDiags
                     );
                 } finally {
                     if (preparedGroovy != null) {
@@ -108,30 +118,45 @@ public class IlivalidatorFacade {
         currentWorker.execute();
     }
 
-    private static PreparedGroovyValidation prepareGroovyValidation(
-        ValidationRunRequest request,
+    private record PrepResult(
+        PreparedGroovyValidation prepared,
+        List<RuleCompilationResult.Diagnostic> diagnostics
+    ) {}
+
+    private static PrepResult prepareGroovyValidation(
+        List<Path> ruleFiles,
         ValidationOptions options,
+        List<String> dataFiles,
         Settings settings) {
 
-        GroovyRuleCompiler compiler = new GroovyRuleCompiler();
-        RuleCompilationResult compilation = compiler.compile(request.ruleFile());
+        MultiRuleCompiler compiler = new MultiRuleCompiler();
+        MultiRuleCompiler.MultiCompilationResult compilation = compiler.compile(ruleFiles);
 
-        if (!compilation.success()) {
-            String errorMsg = compilation.diagnostics().stream()
-                .map(d -> d.toString())
-                .collect(Collectors.joining("\n"));
-            compiler.close();
-            throw new RuntimeException("Regelkompilierung fehlgeschlagen:\n" + errorMsg);
+        if (compilation.hasErrors() || !compilation.hasAnyRules()) {
+            throw new FacadeException("Regelkompilierung fehlgeschlagen", compilation.allDiagnostics());
         }
 
-        List<Path> modelDirs = resolveModelDirectories(options, request.dataFiles());
+        List<Path> modelDirs = resolveModelDirectories(options, dataFiles);
 
         PreparedGroovyValidation prepared = GroovyValidationPreparer.prepare(
-            compilation.ruleSet().orElseThrow(), modelDirs);
+            compilation.mergedRuleSet(), modelDirs);
 
         GroovyValidationPreparer.contributeToSettings(settings, prepared);
 
-        return prepared;
+        return new PrepResult(prepared, compilation.allDiagnostics());
+    }
+
+    public static class FacadeException extends RuntimeException {
+        private final List<RuleCompilationResult.Diagnostic> diagnostics;
+
+        public FacadeException(String message, List<RuleCompilationResult.Diagnostic> diagnostics) {
+            super(message);
+            this.diagnostics = diagnostics != null ? List.copyOf(diagnostics) : List.of();
+        }
+
+        public List<RuleCompilationResult.Diagnostic> diagnostics() {
+            return diagnostics;
+        }
     }
 
     private static List<Path> resolveModelDirectories(ValidationOptions options, List<String> dataFiles) {

@@ -2,11 +2,14 @@ package ch.interlis.ilivalidatordesktop.ui;
 
 import ch.interlis.ilivalidatordesktop.config.AppPreferences;
 import ch.interlis.ilivalidatordesktop.config.ProfileRepository;
+import ch.interlis.ilivalidatordesktop.config.RuleFileEntry;
 import ch.interlis.ilivalidatordesktop.config.ValidationProfile;
 import ch.interlis.ilivalidatordesktop.core.IlivalidatorFacade;
+import ch.interlis.ilivalidatordesktop.core.RuleSetReference;
 import ch.interlis.ilivalidatordesktop.core.ValidationOptions;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunRequest;
 import ch.interlis.ilivalidatordesktop.core.ValidationRunResult;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.TrustManager;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import com.formdev.flatlaf.FlatClientProperties;
 import net.miginfocom.swing.MigLayout;
@@ -70,10 +73,10 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         // Phase 5: auto-load last profile if configured
         maybeLoadLastProfile();
 
-        // Phase 5: restore last rule file
-        String lastRuleFile = AppPreferences.getLastRuleFile();
-        if (!lastRuleFile.isBlank()) {
-            groovyRulesPanel.setRuleFilePath(lastRuleFile);
+        // Phase 6: restore rule files
+        List<RuleFileEntry> ruleFiles = AppPreferences.getRuleFiles();
+        if (!ruleFiles.isEmpty()) {
+            groovyRulesPanel.setEntries(ruleFiles);
         }
     }
 
@@ -298,7 +301,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
 
         validationPanel.setOptionsSummary(formatOptionsSummary(currentAdvancedOptions));
 
-        groovyRulesPanel.setRuleFilePath(profile.getGroovyRuleFile());
+        groovyRulesPanel.setEntries(profile.getGroovyRuleFiles());
     }
 
     private void resetProfile() {
@@ -410,8 +413,7 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
         profile.setProxyHost(AppPreferences.getProxyHost());
         profile.setProxyPort(AppPreferences.getProxyPort());
 
-        Path ruleFile = groovyRulesPanel.getRuleFilePath();
-        profile.setGroovyRuleFile(ruleFile != null ? ruleFile.toString() : null);
+        profile.setGroovyRuleFiles(groovyRulesPanel.getEntries());
 
         return profile;
     }
@@ -517,13 +519,60 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
             options.pluginFolder = AppPreferences.getPluginFolder();
         }
 
+        // Build rule set references from entries
+        List<RuleSetReference> ruleSetRefs = buildRuleSetReferences();
+
         try {
-            Path ruleFile = groovyRulesPanel.getRuleFilePath();
-            facade.runValidation(new ValidationRunRequest(files, options, ruleFile), this);
+            facade.runValidation(new ValidationRunRequest(files, options, ruleSetRefs), this);
         } catch (IllegalStateException ex) {
             JOptionPane.showMessageDialog(this, ex.getMessage(),
                 UiText.get("error.title"), JOptionPane.INFORMATION_MESSAGE);
         }
+    }
+
+    private List<RuleSetReference> buildRuleSetReferences() {
+        List<RuleFileEntry> entries = groovyRulesPanel.getEntries();
+        List<RuleSetReference> refs = new java.util.ArrayList<>();
+        for (RuleFileEntry entry : entries) {
+            Path path = entry.toPath();
+            if (path == null || !Files.isRegularFile(path)) continue;
+
+            if (entry.isEnabled() && TrustManager.isUntrustedOrChanged(entry)) {
+                String contentHash = TrustManager.computeContentHash(path);
+                TrustConfirmationDialog.TrustResult trustResult =
+                    TrustConfirmationDialog.confirm(this, path, contentHash);
+                if (!trustResult.confirmed()) {
+                    // User cancelled, skip this file
+                    continue;
+                }
+                if (trustResult.trust()) {
+                    TrustManager.trust(entry, path);
+                    // Update persisted state
+                    AppPreferences.saveRuleFiles(entries);
+                }
+            }
+
+            // Check if file changed since last trust
+            if (entry.isEnabled() && entry.isTrusted()) {
+                boolean stillTrusted = TrustManager.isTrusted(entry);
+                if (!stillTrusted) {
+                    // Content changed since last trust
+                    TrustManager.revoke(entry);
+                    AppPreferences.saveRuleFiles(entries);
+                    String contentHash = TrustManager.computeContentHash(path);
+                    TrustConfirmationDialog.TrustResult trustResult =
+                        TrustConfirmationDialog.confirm(this, path, contentHash);
+                    if (!trustResult.confirmed()) continue;
+                    if (trustResult.trust()) {
+                        TrustManager.trust(entry, path);
+                        AppPreferences.saveRuleFiles(entries);
+                    }
+                }
+            }
+
+            refs.add(new RuleSetReference(path, entry.isEnabled()));
+        }
+        return refs;
     }
 
     // --- IlivalidatorFacade.RunListener ---
@@ -549,24 +598,36 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     public void onCompleted(ValidationRunResult result) {
         SwingUtilities.invokeLater(() -> {
             resultPanel.setResult(result);
+            if (!result.groovyDiagnostics().isEmpty()) {
+                resultPanel.setGroovyDiagnostics(result.groovyDiagnostics());
+            }
             validationPanel.setRunning(false);
             statusBar.setText(UiText.get("status.ready"));
             // Resize lower pane to its new preferred size (may grow/shrink after validation)
             if (mainSplitPane != null) {
                 mainSplitPane.resetToPreferredSizes();
             }
+
+            // Save rule file state after successful validation
+            AppPreferences.saveRuleFiles(groovyRulesPanel.getEntries());
         });
     }
 
     @Override
     public void onError(Exception exception) {
         SwingUtilities.invokeLater(() -> {
+            if (exception instanceof IlivalidatorFacade.FacadeException fe) {
+                DiagnosticsPanel.show(this, fe.diagnostics(), List.of());
+            }
             resultPanel.setError(exception.getMessage());
             validationPanel.setRunning(false);
             statusBar.setText("Fehler: " + exception.getMessage());
             if (mainSplitPane != null) {
                 mainSplitPane.resetToPreferredSizes();
             }
+
+            // Save rule file state even on validation error
+            AppPreferences.saveRuleFiles(groovyRulesPanel.getEntries());
         });
     }
 }
