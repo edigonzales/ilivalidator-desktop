@@ -1,7 +1,5 @@
 package ch.interlis.ilivalidatordesktop.validation.groovy.api;
 
-import ch.interlis.ilivalidatordesktop.validation.groovy.engine.IomObjectIliWrapper;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
@@ -31,12 +29,5 @@ public interface ValidationContext {
 
     default Map<String, Object> metrics() {
         return Collections.emptyMap();
-    }
-
-    static IliObject wrap(ch.interlis.iom.IomObject iomObject) {
-        if (iomObject == null) {
-            return null;
-        }
-        return new IomObjectIliWrapper(iomObject);
     }
 }

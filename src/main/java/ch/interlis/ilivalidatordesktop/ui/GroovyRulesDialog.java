@@ -5,6 +5,7 @@ import ch.interlis.ilivalidatordesktop.validation.groovy.engine.MultiRuleCompile
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.GroovyRuleCompiler;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleCompilationResult;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.TrustManager;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.ProjectTemplateGenerator;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import com.formdev.flatlaf.FlatClientProperties;
 import net.miginfocom.swing.MigLayout;
@@ -85,11 +86,13 @@ public class GroovyRulesDialog extends JDialog {
         JButton removeButton = new JButton(UiText.get("groovy.dialog.remove"));
         JButton checkButton = new JButton(UiText.get("groovy.dialog.check"));
         JButton openButton = new JButton(UiText.get("groovy.dialog.openFile"));
+        JButton createProjectButton = new JButton(UiText.get("button.createProject"));
 
         bottom.add(addButton);
         bottom.add(removeButton);
         bottom.add(checkButton);
         bottom.add(openButton);
+        bottom.add(createProjectButton);
 
         JPanel rightButtons = new JPanel(new MigLayout("insets 0, gap 6"));
         JButton okButton = new JButton(UiText.get("button.ok"));
@@ -105,6 +108,7 @@ public class GroovyRulesDialog extends JDialog {
         removeButton.addActionListener(e -> removeSelected());
         checkButton.addActionListener(e -> checkSelected());
         openButton.addActionListener(e -> openSelectedFile());
+        createProjectButton.addActionListener(e -> createProject());
         okButton.addActionListener(e -> { saved = true; dispose(); });
         cancelButton.addActionListener(e -> dispose());
 
@@ -207,6 +211,57 @@ public class GroovyRulesDialog extends JDialog {
                     UiText.get("error.title"),
                     JOptionPane.ERROR_MESSAGE);
             }
+        }
+    }
+
+    private void createProject() {
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx, gap 6", "[][grow][]", "[][]"));
+        panel.add(new JLabel(UiText.get("groovy.project.name")), "");
+        JTextField nameField = new JTextField(UiText.get("groovy.project.defaultName"));
+        panel.add(nameField, "growx, span 2");
+
+        panel.add(new JLabel(UiText.get("groovy.project.location")), "newline");
+        JTextField dirField = new JTextField(
+            System.getProperty("user.home", "."));
+        panel.add(dirField, "growx");
+        JButton browseButton = new JButton(UiText.get("groovy.project.browse"));
+        panel.add(browseButton, "");
+
+        browseButton.addActionListener(e -> {
+            JFileChooser chooser = new JFileChooser();
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+            chooser.setCurrentDirectory(new File(dirField.getText()));
+            if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                dirField.setText(chooser.getSelectedFile().getAbsolutePath());
+            }
+        });
+
+        if (JOptionPane.showConfirmDialog(this, panel,
+            UiText.get("groovy.project.title"),
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE)
+            != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        String projectName = nameField.getText().trim();
+        if (projectName.isEmpty()) {
+            projectName = UiText.get("groovy.project.defaultName");
+        }
+
+        Path targetDir = Path.of(dirField.getText().trim());
+        try {
+            List<Path> files = ProjectTemplateGenerator.createProject(targetDir, projectName);
+            JOptionPane.showMessageDialog(this,
+                java.text.MessageFormat.format(
+                    UiText.get("groovy.project.success"),
+                    targetDir.resolve(projectName)),
+                UiText.get("groovy.project.title"),
+                JOptionPane.INFORMATION_MESSAGE);
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this,
+                UiText.get("groovy.project.error") + "\n" + ex.getMessage(),
+                UiText.get("error.title"),
+                JOptionPane.ERROR_MESSAGE);
         }
     }
 

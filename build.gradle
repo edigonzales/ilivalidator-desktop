@@ -58,6 +58,10 @@ tasks.named('distZip', Zip) {
 
 publishing {
     publications {
+        mavenJava(MavenPublication) {
+            from components.java
+            artifactId = 'ilivalidator-desktop'
+        }
         bindist(MavenPublication) {
             artifactId = 'ilivalidator-desktop'
             artifact(tasks.named('distZip')) {
