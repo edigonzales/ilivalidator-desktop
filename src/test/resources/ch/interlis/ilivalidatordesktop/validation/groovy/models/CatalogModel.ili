@@ -1,0 +1,26 @@
+INTERLIS 2.4;
+
+MODEL Catalog
+  AT "https://example.org/ilivalidator-desktop-test"
+  VERSION "2026-01-01" =
+
+  TOPIC Topic =
+
+    CLASS Dataset =
+      title : TEXT;
+      identifier : TEXT;
+    END Dataset;
+
+    CLASS DatasetSeries =
+      title : TEXT;
+      identifier : TEXT;
+    END DatasetSeries;
+
+    CLASS DatasetIssue =
+      title : TEXT;
+      identifier : TEXT;
+    END DatasetIssue;
+
+  END Topic;
+
+END Catalog.

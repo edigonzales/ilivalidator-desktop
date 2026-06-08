@@ -1,0 +1,19 @@
+INTERLIS 2.4;
+
+MODEL Example
+  AT "https://example.org/ilivalidator-desktop-test"
+  VERSION "2026-01-01" =
+
+  TOPIC Topic =
+
+    CLASS Dataset =
+      title : TEXT;
+      description : TEXT;
+      identifier : TEXT;
+      publicationDate : INTERLIS.XMLDate;
+      status : (draft, published, archived);
+    END Dataset;
+
+  END Topic;
+
+END Example.

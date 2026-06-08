@@ -1,0 +1,9 @@
+INTERLIS 2.4;
+
+MODEL GroovyValidationRuntime
+  AT "https://example.org/ilivalidator-desktop"
+  VERSION "1.0.0" =
+
+  FUNCTION check(ruleId : TEXT) : BOOLEAN;
+
+END GroovyValidationRuntime.
