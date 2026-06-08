@@ -4,12 +4,15 @@ import ch.interlis.ilivalidatordesktop.validation.groovy.api.IliObject;
 import ch.interlis.ilivalidatordesktop.validation.groovy.api.ValidationContext;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 public class InMemoryValidationContext implements ValidationContext {
 
@@ -85,5 +88,42 @@ public class InMemoryValidationContext implements ValidationContext {
     @Override
     public Object parameter(String name) {
         return parameters.get(name);
+    }
+
+    @Override
+    public boolean unique(Collection<String> scopedClassNames, String attributeName, Object value) {
+        if (value == null) {
+            return true;
+        }
+        Set<String> classSet = scopedClassNames instanceof Set
+            ? (Set<String>) scopedClassNames
+            : Set.copyOf(scopedClassNames);
+
+        long count = 0;
+        for (String className : classSet) {
+            List<IliObject> list = objectsByClass.get(className);
+            if (list == null) {
+                continue;
+            }
+            for (IliObject obj : list) {
+                Object attrValue = obj.raw(attributeName);
+                if (value.equals(attrValue)) {
+                    count++;
+                    if (count > 1) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return count <= 1;
+    }
+
+    @Override
+    public List<IliObject> findAll(String scopedClassName, Predicate<IliObject> predicate) {
+        List<IliObject> list = objectsByClass.get(scopedClassName);
+        if (list == null) {
+            return Collections.emptyList();
+        }
+        return list.stream().filter(predicate).collect(Collectors.toUnmodifiableList());
     }
 }

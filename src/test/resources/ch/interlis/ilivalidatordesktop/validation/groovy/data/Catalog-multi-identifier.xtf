@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='UTF-8'?><TRANSFER xmlns="http://www.interlis.ch/INTERLIS2.3">
+<HEADERSECTION SENDER="ilivalidator-desktop-test" VERSION="2.3"><MODELS><MODEL NAME="Catalog" VERSION="2026-01-01" URI="https://example.org/ilivalidator-desktop-test"/></MODELS></HEADERSECTION>
+<DATASECTION>
+<Catalog.Topic BID="Catalog.Topic">
+<Catalog.Topic.Dataset TID="ds-1"><title>Dataset 1</title><identifier>RES-001</identifier></Catalog.Topic.Dataset>
+<Catalog.Topic.Dataset TID="ds-2"><title>Dataset 2</title><identifier>RES-002</identifier></Catalog.Topic.Dataset>
+<Catalog.Topic.DatasetSeries TID="ds-series-1"><title>Series 1</title><identifier>RES-001</identifier></Catalog.Topic.DatasetSeries>
+<Catalog.Topic.DatasetIssue TID="ds-issue-1"><title>Issue 1</title><identifier>RES-003</identifier></Catalog.Topic.DatasetIssue>
+</Catalog.Topic>
+</DATASECTION>
+</TRANSFER>

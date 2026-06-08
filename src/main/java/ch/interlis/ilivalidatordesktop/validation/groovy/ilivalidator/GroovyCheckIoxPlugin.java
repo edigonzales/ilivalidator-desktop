@@ -5,8 +5,9 @@ import ch.interlis.ili2c.metamodel.TransferDescription;
 import ch.interlis.ilivalidatordesktop.validation.groovy.api.RulePredicate;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.IomObjectIliWrapper;
 import ch.interlis.ilivalidatordesktop.validation.groovy.engine.RuleRegistry;
-import ch.interlis.ilivalidatordesktop.validation.groovy.engine.InMemoryValidationContext;
+import ch.interlis.ilivalidatordesktop.validation.groovy.engine.PooledValidationContext;
 import ch.interlis.ilivalidatordesktop.validation.groovy.model.RuleDefinition;
+import ch.interlis.ilivalidatordesktop.validation.groovy.model.TargetClass;
 import ch.interlis.iom.IomObject;
 import ch.interlis.iox.IoxValidationConfig;
 import ch.interlis.iox_j.logging.LogEventFactory;
@@ -15,10 +16,17 @@ import ch.interlis.iox_j.validator.ObjectPool;
 import ch.interlis.iox_j.validator.Value;
 import ch.interlis.ilivalidatordesktop.validation.groovy.api.IliObject;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public final class GroovyCheckIoxPlugin implements InterlisFunction {
+
+    private static final String CONTEXT_KEY = "GroovyValidation.pooledContext";
 
     private RuleRegistry registry;
     private LogEventFactory logEventFactory;
+    private ObjectPool objectPool;
+    private PooledValidationContext pooledContext;
 
     @Override
     public void init(
@@ -30,6 +38,20 @@ public final class GroovyCheckIoxPlugin implements InterlisFunction {
     ) {
         this.registry = RuleRegistry.requireFrom(settings);
         this.logEventFactory = logEventFactory;
+        this.objectPool = objectPool;
+    }
+
+    private PooledValidationContext getOrBuildContext() {
+        if (pooledContext == null) {
+            Set<String> targetClasses = new HashSet<>();
+            for (RuleDefinition rule : registry.rules()) {
+                for (TargetClass target : rule.targets()) {
+                    targetClasses.add(target.scopedName());
+                }
+            }
+            pooledContext = new PooledValidationContext(objectPool, targetClasses);
+        }
+        return pooledContext;
     }
 
     @Override
@@ -61,7 +83,8 @@ public final class GroovyCheckIoxPlugin implements InterlisFunction {
 
         try {
             IliObject self = new IomObjectIliWrapper(mainObj);
-            InMemoryValidationContext ctx = new InMemoryValidationContext();
+            PooledValidationContext ctx = getOrBuildContext();
+            ctx.recordRuleInvocation(ruleId);
 
             if (rule.where().isPresent()) {
                 RulePredicate wherePred = rule.where().get();
