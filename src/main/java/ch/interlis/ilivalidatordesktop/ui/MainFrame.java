@@ -198,7 +198,13 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     }
 
     private void wireActions() {
-        validationPanel.getValidateButton().addActionListener(e -> startValidation());
+        validationPanel.getValidateButton().addActionListener(e -> {
+            if (validationPanel.isRunning()) {
+                cancelValidation();
+            } else {
+                startValidation();
+            }
+        });
         validationPanel.getOptionsButton().addActionListener(e -> showOptionsDialog());
 
         transferPanel.setOnFilesChanged(files -> {
@@ -463,6 +469,14 @@ public class MainFrame extends JFrame implements IlivalidatorFacade.RunListener 
     private void openRuleWorkshop() {
         RuleWorkshopFrame workshop = new RuleWorkshopFrame();
         workshop.setVisible(true);
+    }
+
+    private void cancelValidation() {
+        facade.cancel();
+        SwingUtilities.invokeLater(() -> {
+            validationPanel.setRunning(false);
+            statusBar.setText(UiText.get("status.cancelled"));
+        });
     }
 
     // --- Validation ---

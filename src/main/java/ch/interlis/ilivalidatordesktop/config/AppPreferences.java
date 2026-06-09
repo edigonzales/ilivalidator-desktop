@@ -47,6 +47,11 @@ public class AppPreferences {
     private static final String KEY_LAST_RULE_FILE = "lastRuleFile";
     private static final String KEY_RULE_FILES = "ruleFiles";
 
+    // Phase 10: Worker-Prozess
+    private static final String KEY_GROOVY_IN_PROCESS = "groovy.inProcess";
+    private static final String KEY_WORKER_HEAP_MB = "worker.heapMb";
+    private static final String KEY_WORKER_GC = "worker.gc";
+
     // Default repositories per spec: %ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels
     private static final String DEFAULT_REPOSITORIES = "%ITF_DIR;http://models.interlis.ch/;%JAR_DIR/ilimodels";
 
@@ -214,6 +219,40 @@ public class AppPreferences {
         return entries != null ? entries : new ArrayList<>();
     }
 
+    // --- Worker-Prozess (Phase 10) ---
+
+    public static boolean isGroovyInProcess() {
+        return PREFS.getBoolean(KEY_GROOVY_IN_PROCESS, false);
+    }
+
+    public static void setGroovyInProcess(boolean inProcess) {
+        PREFS.putBoolean(KEY_GROOVY_IN_PROCESS, inProcess);
+    }
+
+    public static int getWorkerHeapMb() {
+        return PREFS.getInt(KEY_WORKER_HEAP_MB, 0); // 0 = use computed default
+    }
+
+    public static void setWorkerHeapMb(int mb) {
+        if (mb > 0) {
+            PREFS.putInt(KEY_WORKER_HEAP_MB, mb);
+        } else {
+            PREFS.remove(KEY_WORKER_HEAP_MB);
+        }
+    }
+
+    public static String getWorkerGc() {
+        return PREFS.get(KEY_WORKER_GC, "G1GC");
+    }
+
+    public static void setWorkerGc(String gc) {
+        if (gc != null && !gc.isBlank() && !gc.equals("G1GC")) {
+            PREFS.put(KEY_WORKER_GC, gc);
+        } else {
+            PREFS.remove(KEY_WORKER_GC);
+        }
+    }
+
     // --- Reset ---
 
     public static void resetToDefaults() {
@@ -225,6 +264,9 @@ public class AppPreferences {
         PREFS.remove(KEY_REMEMBER_WINDOW);
         PREFS.remove(KEY_LOAD_LAST_PROFILE);
         PREFS.remove(KEY_LAST_RULE_FILE);
+        PREFS.remove(KEY_GROOVY_IN_PROCESS);
+        PREFS.remove(KEY_WORKER_HEAP_MB);
+        PREFS.remove(KEY_WORKER_GC);
         // Keep window bounds and last directory/profile name
     }
 }

@@ -1,6 +1,7 @@
 package ch.interlis.ilivalidatordesktop.ui;
 
 import ch.interlis.ilivalidatordesktop.config.AppPreferences;
+import ch.interlis.ilivalidatordesktop.validation.groovy.worker.WorkerProcessManager;
 import ch.interlis.ilivalidatordesktop.util.UiText;
 import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLightLaf;
@@ -35,6 +36,13 @@ public class SettingsDialog extends JDialog {
     private final JTextField proxyHostField = new JTextField(20);
     private final JTextField proxyPortField = new JTextField(6);
     private final JTextArea reposArea = new JTextArea(4, 40);
+
+    // Phase 10: Worker-Konfiguration
+    private JCheckBox groovyInProcessCheck;
+    private JSpinner workerHeapSpinner;
+    private JComboBox<String> workerGcCombo;
+    private JLabel heapLabel;
+    private JLabel gcLabel;
 
     public SettingsDialog(Frame owner) {
         super(owner, UiText.get("dialog.settings.title"), true);
@@ -104,6 +112,44 @@ public class SettingsDialog extends JDialog {
         advancedPanel.add(resetButton, "cell 0 1");
         tabs.addTab(UiText.get("tab.advanced"), advancedPanel);
 
+        // --- Worker tab (Phase 10) ---
+        JPanel workerPanel = new JPanel(new MigLayout("fillx, wrap", "[][grow]", "[][][]p[][][]"));
+        int systemRamMb = WorkerProcessManager.getSystemRamMb();
+
+        groovyInProcessCheck = new JCheckBox(UiText.get("settings.worker.inProcess"));
+        groovyInProcessCheck.setToolTipText(UiText.get("settings.worker.inProcess.tooltip"));
+        groovyInProcessCheck.setSelected(AppPreferences.isGroovyInProcess());
+        workerPanel.add(groovyInProcessCheck, "cell 0 0, span 2, wrap");
+
+        JLabel ramLabel = new JLabel(String.format(UiText.get("settings.worker.systemRam"), systemRamMb));
+        workerPanel.add(ramLabel, "cell 0 1, span 2, wrap");
+
+        int defaultHeap = resolveEffectiveHeap();
+        int maxHeap = systemRamMb > 0 ? systemRamMb : 8192;
+
+        heapLabel = new JLabel(UiText.get("settings.worker.heap"));
+        workerPanel.add(heapLabel, "cell 0 2");
+        SpinnerNumberModel heapModel = new SpinnerNumberModel(defaultHeap, 64, maxHeap, 64);
+        workerHeapSpinner = new JSpinner(heapModel);
+        workerHeapSpinner.setEditor(new JSpinner.NumberEditor(workerHeapSpinner, "#"));
+        workerPanel.add(workerHeapSpinner, "cell 1 2");
+
+        gcLabel = new JLabel(UiText.get("settings.worker.gc"));
+        workerPanel.add(gcLabel, "cell 0 3");
+        workerGcCombo = new JComboBox<>(WorkerProcessManager.availableGcLabels().toArray(new String[0]));
+        workerGcCombo.setSelectedIndex(WorkerProcessManager.gcIndexFrom(resolveCurrentGc()));
+        workerPanel.add(workerGcCombo, "cell 1 3");
+
+        JLabel workerHint = new JLabel(UiText.get("settings.worker.hint"));
+        workerHint.setEnabled(false);
+        workerPanel.add(workerHint, "cell 0 4, span 2");
+
+        updateWorkerFieldsEnabled();
+
+        groovyInProcessCheck.addActionListener(e -> updateWorkerFieldsEnabled());
+
+        tabs.addTab(UiText.get("tab.worker"), workerPanel);
+
         panel.add(tabs, "cell 0 0, grow");
 
         // Bottom buttons
@@ -128,6 +174,29 @@ public class SettingsDialog extends JDialog {
 
         // Load current values
         loadSettings();
+    }
+
+    private int resolveEffectiveHeap() {
+        int saved = AppPreferences.getWorkerHeapMb();
+        if (saved > 0) return saved;
+        return WorkerProcessManager.computeDefaultHeapMb();
+    }
+
+    private WorkerProcessManager.Gc resolveCurrentGc() {
+        String saved = AppPreferences.getWorkerGc();
+        try {
+            return WorkerProcessManager.Gc.valueOf(saved);
+        } catch (IllegalArgumentException e) {
+            return WorkerProcessManager.Gc.G1GC;
+        }
+    }
+
+    private void updateWorkerFieldsEnabled() {
+        boolean inProcess = groovyInProcessCheck.isSelected();
+        workerHeapSpinner.setEnabled(!inProcess);
+        workerGcCombo.setEnabled(!inProcess);
+        heapLabel.setEnabled(!inProcess);
+        gcLabel.setEnabled(!inProcess);
     }
 
     private void loadSettings() {
@@ -158,6 +227,13 @@ public class SettingsDialog extends JDialog {
         // General options
         AppPreferences.setRememberWindow(rememberWindowCheck.isSelected());
         AppPreferences.setLoadLastProfile(loadLastProfileCheck.isSelected());
+
+        // Worker settings (Phase 10)
+        AppPreferences.setGroovyInProcess(groovyInProcessCheck.isSelected());
+        if (!groovyInProcessCheck.isSelected()) {
+            AppPreferences.setWorkerHeapMb((Integer) workerHeapSpinner.getValue());
+            AppPreferences.setWorkerGc(WorkerProcessManager.gcFromIndex(workerGcCombo.getSelectedIndex()).name());
+        }
     }
 
     private void resetToDefaults() {
@@ -165,6 +241,11 @@ public class SettingsDialog extends JDialog {
         lafCombo.setSelectedIndex(0);
         rememberWindowCheck.setSelected(true);
         loadLastProfileCheck.setSelected(false);
+        groovyInProcessCheck.setSelected(false);
+        int defaultHeap = WorkerProcessManager.computeDefaultHeapMb();
+        workerHeapSpinner.setValue(defaultHeap);
+        workerGcCombo.setSelectedIndex(0);
+        updateWorkerFieldsEnabled();
         loadSettings();
     }
 

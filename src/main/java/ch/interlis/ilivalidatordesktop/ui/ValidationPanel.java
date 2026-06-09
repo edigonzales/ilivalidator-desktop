@@ -54,21 +54,28 @@ public class ValidationPanel extends JPanel {
     public void setRunning(boolean running) {
         this.running = running;
         if (running) {
-            validateButton.setText(UiText.get("status.running"));
+            validateButton.setText(UiText.get("button.cancelValidation"));
         } else {
             validateButton.setText(UiText.get("button.validate"));
         }
         updateButtonStates();
     }
 
+    public boolean isRunning() {
+        return running;
+    }
+
     private void updateButtonStates() {
-        boolean canValidate = filesAvailable && !running;
-        validateButton.setEnabled(canValidate);
+        boolean canAct = filesAvailable || running;
+        validateButton.setEnabled(canAct);
         optionsButton.setEnabled(!running);
 
-        if (canValidate) {
+        if (!running && filesAvailable) {
             validateButton.putClientProperty(FlatClientProperties.STYLE,
                 "background: #3A5F8A; foreground: #ffffff; borderColor: #3A5F8A;");
+        } else if (running) {
+            validateButton.putClientProperty(FlatClientProperties.STYLE,
+                "background: #C75B4A; foreground: #ffffff; borderColor: #C75B4A;");
         } else {
             validateButton.putClientProperty(FlatClientProperties.STYLE, null);
         }
@@ -76,7 +83,7 @@ public class ValidationPanel extends JPanel {
         // Dynamic default button for the containing frame
         Window w = SwingUtilities.getWindowAncestor(this);
         if (w instanceof JFrame frame) {
-            if (canValidate) {
+            if (canAct) {
                 frame.getRootPane().setDefaultButton(validateButton);
             } else if (frame.getRootPane().getDefaultButton() == validateButton) {
                 frame.getRootPane().setDefaultButton(null);
