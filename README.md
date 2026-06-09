@@ -5,6 +5,7 @@ entwickelt mit **Java 25**, **Swing** und **FlatLaf**.
 
 > Spezifikation: [`ilivalidator_desktop_gui_spec.md`](ilivalidator_desktop_gui_spec.md)
 
+
 ---
 
 ## Voraussetzungen
