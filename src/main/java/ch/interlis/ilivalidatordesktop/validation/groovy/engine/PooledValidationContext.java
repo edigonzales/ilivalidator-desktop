@@ -17,6 +17,31 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+/**
+ * The production {@link ValidationContext} backed by the ilivalidator {@link ObjectPool}.
+ *
+ * <p>Builds internal indices lazily on first access to provide efficient
+ * lookup operations. The class index maps INTERLIS class names to lists
+ * of wrapped objects, and the attribute index maps attribute name/value
+ * pairs to objects for O(1) existence and uniqueness checks.
+ *
+ * <h3>Index structure</h3>
+ * <ul>
+ *   <li>{@code objectsByClass} – scoped class name → list of wrapped objects</li>
+ *   <li>{@code objectsByTid} – TID → wrapped object (for {@link #findByTid})</li>
+ *   <li>{@code attributeIndex} – attribute name → value → list of objects
+ *       (enables O(1) {@link #unique} and attribute-based {@link #exists})</li>
+ * </ul>
+ *
+ * <h3>Thread safety</h3>
+ * Index building is guarded by double-checked locking. Read operations
+ * are thread-safe after initialization. Current implementation does not
+ * support concurrent validation runs modifying the same context.
+ *
+ * <h3>Lifecycle</h3>
+ * Call {@link #close()} after the validation run to free memory.
+ * The context must not be reused after closing.
+ */
 public final class PooledValidationContext implements ValidationContext, AutoCloseable {
 
     private final ObjectPool objectPool;
@@ -31,6 +56,17 @@ public final class PooledValidationContext implements ValidationContext, AutoClo
     private final Map<String, Map<Object, List<IliObject>>> attributeIndex = new LinkedHashMap<>();
     private final Map<String, Object> parameters = new LinkedHashMap<>();
 
+    /**
+     * Creates a context backed by the given object pool.
+     *
+     * <p>The context will only index objects whose INTERLIS tag matches
+     * one of the specified target classes. This ensures the indices only
+     * contain objects relevant to the loaded rules.
+     *
+     * @param objectPool    the ilivalidator object pool
+     * @param targetClasses the INTERLIS class tags to index
+     * @throws IllegalArgumentException if either argument is null
+     */
     public PooledValidationContext(ObjectPool objectPool, Set<String> targetClasses) {
         if (objectPool == null) {
             throw new IllegalArgumentException("objectPool must not be null");
@@ -233,24 +269,42 @@ public final class PooledValidationContext implements ValidationContext, AutoClo
         return metrics.toMap();
     }
 
+    /**
+     * Returns the total number of objects that were indexed.
+     */
     public int totalObjects() {
         ensureInitialized();
         return metrics.totalObjects();
     }
 
+    /**
+     * Returns the number of distinct INTERLIS classes that were indexed.
+     */
     public int indexedClasses() {
         ensureInitialized();
         return metrics.indexedClasses();
     }
 
+    /**
+     * Records a rule invocation for metrics tracking.
+     */
     public void recordRuleInvocation(String ruleId) {
         metrics.recordRuleInvocation(ruleId);
     }
 
+    /**
+     * Sets a named parameter for use in rule evaluation.
+     *
+     * @param name  the parameter name
+     * @param value the parameter value
+     */
     public void setParameter(String name, Object value) {
         parameters.put(name, value);
     }
 
+    /**
+     * Releases all internal data structures and indices.
+     */
     @Override
     public void close() {
         objectsByClass.clear();

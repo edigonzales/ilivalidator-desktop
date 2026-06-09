@@ -1,6 +1,9 @@
+// Ungultige Regeldatei: keine Zielklasse via 'on'.
+// Erwartetes Ergebnis: Fehler "at least one target class is required".
+// Testet: Validierung, dass 'on' erforderlich ist.
 rules {
-    mandatory('title-present') {
-        message 'The title is required.'
+    mandatory('test') {
+        message 'Test message'
         check { self -> true }
     }
 }

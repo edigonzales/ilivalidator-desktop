@@ -20,10 +20,53 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * Manages a separate JVM worker process for isolated Groovy rule validation.
+ *
+ * <p>Implements Phase 10 of the architecture: the worker runs in its own JVM
+ * with a configured heap size and GC algorithm. Communication is via
+ * stdin/stdout using the {@link WorkerProtocol} JSON message format.
+ *
+ * <h3>Isolation benefits</h3>
+ * <ul>
+ *   <li>{@code System.exit()} in a Groovy rule cannot kill the desktop JVM</li>
+ *   <li>OutOfMemory in a rule does not crash the GUI</li>
+ *   <li>Timeout: validation can be forcibly cancelled after a configurable deadline</li>
+ *   <li>Separate classpath per worker (inherits from parent JVM)</li>
+ * </ul>
+ *
+ * <h3>Usage</h3>
+ * <pre>{@code
+ * WorkerProcessManager manager = WorkerProcessManager.builder()
+ *     .heapMb(2048)
+ *     .gc(WorkerProcessManager.Gc.G1GC)
+ *     .timeoutSeconds(300)
+ *     .addDataFile("/path/to/data.xtf")
+ *     .addRuleFile("/path/to/rules.groovy", true)
+ *     .build();
+ *
+ * CompletableFuture<ValidationRunResult> future = manager.runAsync(
+ *     new ValidateRequest("req-1", payload),
+ *     (stage, msg) -> System.out.println(stage + ": " + msg));
+ *
+ * ValidationRunResult result = future.get();
+ * manager.close();
+ * }</pre>
+ */
 public class WorkerProcessManager implements AutoCloseable {
 
+    /**
+     * Supported garbage collector implementations for the worker JVM.
+     */
     public enum Gc {
-        G1GC, ZGC, PARALLEL, SERIAL;
+        /** Default: G1 garbage collector. */
+        G1GC,
+        /** Z Garbage Collector for low-latency workloads. */
+        ZGC,
+        /** Parallel collector for throughput-optimized workloads. */
+        PARALLEL,
+        /** Serial collector for small heap sizes. */
+        SERIAL;
 
         String jvmFlag() {
             return switch (this) {
@@ -35,7 +78,16 @@ public class WorkerProcessManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Listener for worker progress events.
+     */
     public interface ProgressListener {
+        /**
+         * Called when the worker emits a progress update.
+         *
+         * @param stage   the current stage, e.g. "compiling_groovy", "validating"
+         * @param message a human-readable message
+         */
         void onProgress(String stage, String message);
     }
 
@@ -64,10 +116,24 @@ public class WorkerProcessManager implements AutoCloseable {
         this.stderrReader = new BufferedReader(new InputStreamReader(process.getErrorStream(), StandardCharsets.UTF_8));
     }
 
+    /**
+     * Creates a new {@link Builder}.
+     */
     public static Builder builder() {
         return new Builder();
     }
 
+    /**
+     * Starts an asynchronous validation run in the worker process.
+     *
+     * <p>Returns a {@link CompletableFuture} that completes when the worker
+     * sends a {@code result} message, or fails with {@link WorkerException}
+     * on error, timeout, or abnormal worker termination.
+     *
+     * @param request          the validation request payload
+     * @param progressListener optional progress listener (may be null)
+     * @return a future completing with the validation result
+     */
     public CompletableFuture<ValidationRunResult> runAsync(
             WorkerProtocol.ValidateRequest request,
             ProgressListener progressListener) {
@@ -131,6 +197,9 @@ public class WorkerProcessManager implements AutoCloseable {
         });
     }
 
+    /**
+     * Cancels the running validation by destroying the worker process.
+     */
     public void cancel() {
         destroyProcess();
         try { stdin.close(); } catch (IOException ignored) {}
@@ -164,6 +233,9 @@ public class WorkerProcessManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Destroys the worker process and cleans up resources.
+     */
     @Override
     public void close() {
         destroyProcess();
@@ -186,6 +258,9 @@ public class WorkerProcessManager implements AutoCloseable {
         } catch (IOException ignored) {}
     }
 
+    /**
+     * Exception thrown on worker process failure, timeout, or abnormal termination.
+     */
     public static class WorkerException extends RuntimeException {
         public WorkerException(String message) {
             super(message);
@@ -196,6 +271,9 @@ public class WorkerProcessManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Builder for configuring and creating a {@link WorkerProcessManager}.
+     */
     public static class Builder {
         private String javaExecutable;
         private int heapMb = 2048;
@@ -206,36 +284,63 @@ public class WorkerProcessManager implements AutoCloseable {
         private final Map<String, String> settings = new java.util.LinkedHashMap<>();
         private long timeoutSeconds = 300;
 
+        /**
+         * Path to the Java executable. Auto-detected if not set.
+         */
         public Builder javaExecutable(String path) {
             this.javaExecutable = path;
             return this;
         }
 
+        /**
+         * Maximum heap size in MB (minimum 64, default 2048).
+         */
         public Builder heapMb(int mb) {
             this.heapMb = Math.max(64, mb);
             return this;
         }
 
+        /**
+         * Garbage collector to use (default: G1GC).
+         */
         public Builder gc(Gc gc) {
             this.gc = gc != null ? gc : Gc.G1GC;
             return this;
         }
 
+        /**
+         * Request identifier for tracing.
+         */
         public Builder requestId(String id) {
             this.requestId = id;
             return this;
         }
 
+        /**
+         * Adds a transfer data file to validate.
+         */
         public Builder addDataFile(String file) {
             this.dataFiles.add(file);
             return this;
         }
 
+        /**
+         * Adds a Groovy rule file reference.
+         *
+         * @param path    the file path
+         * @param enabled whether the rule file is active
+         */
         public Builder addRuleFile(String path, boolean enabled) {
             this.ruleFiles.add(new WorkerProtocol.RuleFileSpec(path, enabled));
             return this;
         }
 
+        /**
+         * Adds a named ilivalidator setting.
+         *
+         * @param key   the settings key
+         * @param value the value; blank values are ignored
+         */
         public Builder addSetting(String key, String value) {
             if (value != null && !value.isBlank()) {
                 this.settings.put(key, value);
@@ -243,11 +348,20 @@ public class WorkerProcessManager implements AutoCloseable {
             return this;
         }
 
+        /**
+         * Timeout in seconds (default 300).
+         */
         public Builder timeoutSeconds(long seconds) {
             this.timeoutSeconds = seconds > 0 ? seconds : 300;
             return this;
         }
 
+        /**
+         * Builds and starts the worker process.
+         *
+         * @return a new WorkerProcessManager with stdin/stdout connected
+         * @throws IOException if the process cannot be started
+         */
         public WorkerProcessManager build() throws IOException {
             if (javaExecutable == null || javaExecutable.isBlank()) {
                 javaExecutable = resolveJavaExecutable();
@@ -285,6 +399,9 @@ public class WorkerProcessManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Returns the total system RAM in MB.
+     */
     public static int getSystemRamMb() {
         try {
             OperatingSystemMXBean osBean = (OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
@@ -294,6 +411,12 @@ public class WorkerProcessManager implements AutoCloseable {
         }
     }
 
+    /**
+     * Computes a sensible default heap size based on available system memory.
+     *
+     * <p>Returns 2048 MB for systems with 2 GB or more RAM, otherwise half
+     * of the available memory (minimum 256 MB).
+     */
     public static int computeDefaultHeapMb() {
         int systemRamMb = getSystemRamMb();
         if (systemRamMb <= 0) {
@@ -305,10 +428,16 @@ public class WorkerProcessManager implements AutoCloseable {
         return Math.max(256, systemRamMb / 2);
     }
 
+    /**
+     * Returns human-readable labels for the available GC implementations.
+     */
     public static List<String> availableGcLabels() {
         return List.of("G1 (Standard)", "Z (niedrige Latenz)", "Parallel (Durchsatz)", "Serial (kleiner Heap)");
     }
 
+    /**
+     * Maps a combo box index to a {@link Gc} value.
+     */
     public static Gc gcFromIndex(int index) {
         return switch (index) {
             case 1 -> Gc.ZGC;
@@ -318,6 +447,9 @@ public class WorkerProcessManager implements AutoCloseable {
         };
     }
 
+    /**
+     * Maps a {@link Gc} value to a combo box index.
+     */
     public static int gcIndexFrom(Gc gc) {
         return switch (gc) {
             case ZGC -> 1;

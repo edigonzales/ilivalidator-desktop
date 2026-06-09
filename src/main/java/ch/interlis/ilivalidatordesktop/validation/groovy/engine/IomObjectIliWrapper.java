@@ -13,6 +13,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+/**
+ * Wraps an iox-ili {@link IomObject} to provide the typed {@link IliObject} API
+ * for use in Groovy rule closures.
+ *
+ * <p>This is the production implementation backed by the real iox-ili object
+ * model. Each wrapped {@code IomObject} retains its original TID and tag.
+ *
+ * <h3>Null and error semantics</h3>
+ * <ul>
+ *   <li>If an attribute is not defined, convenience methods return {@code null}</li>
+ *   <li>If an attribute value cannot be parsed (e.g. non-numeric string for {@code number()}),
+ *       an {@link IllegalArgumentException} is thrown with the attribute name
+ *       and object TID for diagnosis</li>
+ * </ul>
+ *
+ * <h3>Thread safety</h3>
+ * Instances are immutable after construction. Method calls are read-only
+ * accesses to the underlying IomObject.
+ */
 public final class IomObjectIliWrapper implements IliObject {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE;
@@ -20,6 +39,12 @@ public final class IomObjectIliWrapper implements IliObject {
 
     private final IomObject delegate;
 
+    /**
+     * Creates a wrapper around an IomObject.
+     *
+     * @param delegate the iox-ili object to wrap (must not be null)
+     * @throws IllegalArgumentException if delegate is null
+     */
     public IomObjectIliWrapper(IomObject delegate) {
         if (delegate == null) {
             throw new IllegalArgumentException("delegate must not be null");
@@ -187,6 +212,9 @@ public final class IomObjectIliWrapper implements IliObject {
         return "IliObject{tag=" + objectTag() + ", tid=" + tid() + "}";
     }
 
+    /**
+     * Extracts reference information from an IomObject's REF attribute.
+     */
     private static final class IomObjectIliReference implements IliReference {
 
         private final String targetOid;

@@ -23,18 +23,74 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
+/**
+ * Central orchestrator for ilivalidator validation runs.
+ *
+ * <p>Provides a unified API for running validations either in-process
+ * or via a separate worker JVM process for Groovy rule isolation.
+ *
+ * <h3>Execution modes</h3>
+ * <ul>
+ *   <li><b>In-process:</b> Used when no Groovy rules are selected, or when
+ *       in-process execution is explicitly configured. Runs directly on a
+ *       {@link SwingWorker} background thread.</li>
+ *   <li><b>Worker process:</b> Used when Groovy rules are active and the
+ *       user has enabled worker-based execution. Starts a separate JVM
+ *       process for validation isolation (Phase 10).</li>
+ * </ul>
+ *
+ * <h3>Thread safety</h3>
+ * Only one validation can run at a time. Calling {@link #runValidation}
+ * while another run is active throws {@link IllegalStateException}.
+ * Validation runs off the Swing Event Dispatch Thread; results are delivered
+ * via the {@link RunListener} callback on the EDT.
+ *
+ * <h3>Lifecycle</h3>
+ * <pre>{@code
+ * IlivalidatorFacade facade = new IlivalidatorFacade();
+ * facade.runValidation(request, new RunListener() {
+ *     void onStarted() { ... }
+ *     void onProgress(String status) { ... }
+ *     void onCompleted(ValidationRunResult result) { ... }
+ *     void onError(Exception exception) { ... }
+ * });
+ *
+ * // To abort:
+ * facade.cancel();
+ * }</pre>
+ */
 public class IlivalidatorFacade {
 
+    /**
+     * Callback interface for validation run lifecycle events.
+     *
+     * <p>{@link #onCompleted(ValidationRunResult)} and {@link #onError(Exception)}
+     * are called on the Swing Event Dispatch Thread.
+     */
     public interface RunListener {
+        /** Called when the validation starts. */
         void onStarted();
+        /** Called with human-readable progress updates during validation. */
         void onProgress(String status);
+        /** Called on the EDT when validation completes successfully. */
         void onCompleted(ValidationRunResult result);
+        /** Called on the EDT when an unrecoverable error occurs. */
         void onError(Exception exception);
     }
 
     private SwingWorker<ValidationRunResult, String> currentWorker;
     private WorkerProcessManager currentWorkerManager;
 
+    /**
+     * Starts a validation run on a background thread.
+     *
+     * <p>Automatically selects in-process or worker-based execution based on
+     * whether Groovy rules are enabled and the user's execution mode preference.
+     *
+     * @param request  the validation request with data files, options, and rule set references
+     * @param listener lifecycle callbacks (called on background thread except completed/error on EDT)
+     * @throws IllegalStateException if a validation is already running
+     */
     public void runValidation(ValidationRunRequest request, RunListener listener) {
         if (currentWorker != null && !currentWorker.isDone()) {
             throw new IllegalStateException("Validation already running");
@@ -50,6 +106,13 @@ public class IlivalidatorFacade {
         }
     }
 
+    /**
+     * Requests cancellation of the currently running validation.
+     *
+     * <p>For in-process: cancels the SwingWorker (interrupts the thread).
+     * For worker process: destroys the worker JVM process.
+     * Safe to call when no validation is running.
+     */
     public void cancel() {
         if (currentWorkerManager != null) {
             currentWorkerManager.cancel();
@@ -59,6 +122,9 @@ public class IlivalidatorFacade {
         }
     }
 
+    /**
+     * Returns whether a validation is currently running.
+     */
     public boolean isRunning() {
         return currentWorker != null && !currentWorker.isDone();
     }
@@ -266,11 +332,20 @@ public class IlivalidatorFacade {
         currentWorker.execute();
     }
 
+    /**
+     * Internal result type bundling prepared validation with its diagnostics.
+     */
     private record PrepResult(
         PreparedGroovyValidation prepared,
         List<RuleCompilationResult.Diagnostic> diagnostics
     ) {}
 
+    /**
+     * Compiles Groovy rule files, generates the INTERLIS model, and contributes
+     * settings for the validation run.
+     *
+     * @throws FacadeException if compilation fails
+     */
     private static PrepResult prepareGroovyValidation(
         List<Path> ruleFiles,
         ValidationOptions options,
@@ -294,6 +369,11 @@ public class IlivalidatorFacade {
         return new PrepResult(prepared, compilation.allDiagnostics());
     }
 
+    /**
+     * Exception thrown when rule compilation or preparation fails.
+     *
+     * <p>Contains the compilation diagnostics that can be displayed to the user.
+     */
     public static class FacadeException extends RuntimeException {
         private final List<RuleCompilationResult.Diagnostic> diagnostics;
 
@@ -302,6 +382,9 @@ public class IlivalidatorFacade {
             this.diagnostics = diagnostics != null ? List.copyOf(diagnostics) : List.of();
         }
 
+        /**
+         * The compilation diagnostics causing this failure.
+         */
         public List<RuleCompilationResult.Diagnostic> diagnostics() {
             return diagnostics;
         }

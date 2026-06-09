@@ -1,3 +1,6 @@
+// Gultige Regeldatei mit where-Filter.
+// Erwartetes Ergebnis: Kompilierung erfolgreich, Regel mit where-Closure.
+// Testet: where-Klausel, die die Prufung auf Objekte mit status='published' einschrankt.
 rules {
     mandatory('publication-date-required') {
         on 'Catalog.Topic.Dataset'

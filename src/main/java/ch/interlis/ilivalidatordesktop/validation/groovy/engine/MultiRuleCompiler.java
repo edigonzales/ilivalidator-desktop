@@ -9,8 +9,23 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Compiles multiple Groovy rule files into a single merged {@link RuleSet}.
+ *
+ * <p>Uses a single {@link GroovyRuleCompiler} instance for all files.
+ * Compiles each file independently and merges the results. Validates that
+ * no duplicate rule IDs exist across different files, producing diagnostics
+ * for cross-file conflicts.
+ *
+ * <p>The GroovyClassLoader is closed immediately after compilation (the loaded
+ * classes remain accessible through the returned {@link RuleSet}).
+ */
 public final class MultiRuleCompiler {
 
+    /**
+     * The result of compiling multiple files: a merged rule set, all diagnostics,
+     * and per-file individual results.
+     */
     public record MultiCompilationResult(
         RuleSet mergedRuleSet,
         List<RuleCompilationResult.Diagnostic> allDiagnostics,
@@ -25,16 +40,28 @@ public final class MultiRuleCompiler {
                 Map.copyOf(perFileResults != null ? perFileResults : Map.of()));
         }
 
+        /**
+         * Returns {@code true} if any diagnostic is an error.
+         */
         public boolean hasErrors() {
             return allDiagnostics.stream()
                 .anyMatch(d -> d.severity() == RuleCompilationResult.DiagnosticSeverity.ERROR);
         }
 
+        /**
+         * Returns {@code true} if the merged rule set contains at least one rule.
+         */
         public boolean hasAnyRules() {
             return !mergedRuleSet.isEmpty();
         }
     }
 
+    /**
+     * Compiles multiple rule files.
+     *
+     * @param files the list of Groovy rule file paths (may be empty)
+     * @return the merged result; for empty input, returns an empty rule set with no diagnostics
+     */
     public MultiCompilationResult compile(List<Path> files) {
         if (files == null || files.isEmpty()) {
             return new MultiCompilationResult(

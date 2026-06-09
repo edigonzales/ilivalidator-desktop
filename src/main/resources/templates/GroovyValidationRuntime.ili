@@ -1,0 +1,21 @@
+// GroovyValidationRuntime.ili
+//
+// Stabiles INTERLIS-Runtime-Modell fur die Groovy-Prufregel-Engine.
+// Deklariert die einzige generische Funktion GroovyValidationRuntime.check(ruleId),
+// die in den generierten Constraint-Modellen aufgerufen wird.
+//
+// Fur jede Groovy-Regel wird EIN Constraint generiert, der diese Funktion
+// mit der Regel-ID als Argument aufruft. Die Java-Implementierung der Funktion
+// (GroovyCheckIoxPlugin) delegiert an die entsprechende Regel in der RuleRegistry.
+//
+// Siehe: docs/groovy-validation/generated-model.md
+
+INTERLIS 2.4;
+
+MODEL GroovyValidationRuntime
+  AT "https://example.org/ilivalidator-desktop"
+  VERSION "1.0.0" =
+
+  FUNCTION check(ruleId : TEXT) : BOOLEAN;
+
+END GroovyValidationRuntime.

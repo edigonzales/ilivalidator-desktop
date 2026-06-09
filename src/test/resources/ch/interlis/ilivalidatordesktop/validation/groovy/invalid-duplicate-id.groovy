@@ -1,13 +1,16 @@
+// Ungultige Regeldatei: doppelte Regel-ID.
+// Erwartetes Ergebnis: Fehler "Duplicate rule id".
+// Testet: ID-Eindeutigkeitsvalidierung.
 rules {
-    mandatory('title-present') {
+    mandatory('my-rule') {
         on 'Example.Topic.Dataset'
-        message 'The title is required.'
+        message 'Die erste Regel.'
         check { self -> true }
     }
 
-    mandatory('title-present') {
-        on 'Example.Topic.Other'
-        message 'Duplicate id.'
+    mandatory('my-rule') {
+        on 'Example.Topic.Dataset'
+        message 'Die zweite Regel mit gleicher ID.'
         check { self -> true }
     }
 }

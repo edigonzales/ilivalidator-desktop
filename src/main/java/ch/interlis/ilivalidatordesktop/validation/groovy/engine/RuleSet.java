@@ -7,11 +7,34 @@ import java.security.MessageDigest;
 import java.util.Collections;
 import java.util.List;
 
+/**
+ * An immutable collection of validated {@link RuleDefinition}s loaded from
+ * one or more Groovy rule files.
+ *
+ * <p>A {@code RuleSet} is the output of the {@link GroovyRuleCompiler} and the
+ * input to the {@link ValidationModelGenerator}. It ensures that:
+ * <ul>
+ *   <li>No duplicate rule IDs exist within the set</li>
+ *   <li>The rule list is unmodifiable</li>
+ *   <li>A deterministic {@link #contentHash()} is available for caching and
+ *       reproducible model generation</li>
+ * </ul>
+ *
+ * <p>The content hash is computed from the normalised content of all rules:
+ * IDs, messages, severities, and target class names.
+ */
 public record RuleSet(
     List<RuleDefinition> rules,
     List<Path> sourceFiles
 ) {
 
+    /**
+     * Creates a validated, immutable rule set.
+     *
+     * @param rules       the rule definitions
+     * @param sourceFiles the source files containing the rules
+     * @throws IllegalArgumentException if duplicate rule IDs are found
+     */
     public RuleSet {
         rules = Collections.unmodifiableList(List.copyOf(rules));
         sourceFiles = Collections.unmodifiableList(List.copyOf(sourceFiles));
@@ -29,6 +52,14 @@ public record RuleSet(
         }
     }
 
+    /**
+     * Returns the SHA-256 hash of the normalised rule content.
+     *
+     * <p>Used as the model name suffix for reproducible generated INTERLIS models
+     * (e.g. {@code GeneratedGroovyValidation_A37F8291}).
+     *
+     * @return a hex-encoded SHA-256 hash
+     */
     public String contentHash() {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
@@ -54,10 +85,16 @@ public record RuleSet(
         return sb.toString();
     }
 
+    /**
+     * Returns the number of rules in this set.
+     */
     public int size() {
         return rules.size();
     }
 
+    /**
+     * Returns {@code true} if this set contains no rules.
+     */
     public boolean isEmpty() {
         return rules.isEmpty();
     }

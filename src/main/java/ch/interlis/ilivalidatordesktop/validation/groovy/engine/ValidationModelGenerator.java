@@ -12,16 +12,83 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Generates a temporary INTERLIS model from a compiled {@link RuleSet}.
+ *
+ * <p>The generated model contains VIEW TOPICs with PROJECTION views that apply
+ * constraints calling the generic {@code GroovyValidationRuntime.check(ruleId)}
+ * function. This is the core mechanism that bridges user-defined Groovy rules
+ * and the standard ilivalidator constraint evaluation pipeline.
+ *
+ * <h3>Generated model structure</h3>
+ * <pre>{@code
+ * INTERLIS 2.4;
+ *
+ * CONTRACTED MODEL GeneratedGroovyValidation_A37F8291
+ *   AT "https://example.org/ilivalidator-desktop"
+ *   VERSION "2026-06-09" =
+ *
+ *   IMPORTS CatalogModel, GroovyValidationRuntime;
+ *
+ *   VIEW TOPIC Checks =
+ *     DEPENDS ON CatalogModel.Catalog;
+ *
+ *     VIEW Rule_title_present_Dataset
+ *       PROJECTION OF CatalogModel.Catalog.Dataset;
+ *     =
+ *       ALL OF Dataset;
+ *
+ *       !!@ name = title-present
+ *       !!@ ilivalid.msg = "Der Titel fehlt."
+ *       MANDATORY CONSTRAINT
+ *         GroovyValidationRuntime.check("title-present");
+ *
+ *     END Rule_title_present_Dataset;
+ *
+ *   END Checks;
+ *
+ * END GeneratedGroovyValidation_A37F8291.
+ * }</pre>
+ *
+ * <h3>Model name</h3>
+ * Uses the first 8 characters of the rule set's SHA-256 hash as suffix
+ * ({@code GeneratedGroovyValidation_XXXXXXXX}), ensuring deterministic
+ * and reproducible names.
+ *
+ * <h3>Constraint types</h3>
+ * Rules with {@link RuleSeverity#ERROR} generate {@code MANDATORY CONSTRAINT}.
+ * Rules with {@link RuleSeverity#WARNING} generate {@code CONSTRAINT}.
+ */
 public final class ValidationModelGenerator {
 
+    /** Name of the stable runtime model declaring the check function. */
     public static final String RUNTIME_MODEL_NAME = "GroovyValidationRuntime";
+
     static final String MODEL_PREFIX = "GeneratedGroovyValidation_";
     static final String MODEL_AT = "https://example.org/ilivalidator-desktop";
 
+    /**
+     * Generates the additional INTERLIS model from a rule set.
+     *
+     * @param ruleSet the compiled rule set
+     * @return the generated model result
+     * @throws IllegalArgumentException if ruleSet is null or empty
+     */
     public GeneratedModelResult generate(RuleSet ruleSet) {
         return generate(ruleSet, null);
     }
 
+    /**
+     * Generates the additional INTERLIS model with optional model validation.
+     *
+     * <p>If a {@link ch.interlis.ili2c.metamodel.TransferDescription} is provided,
+     * target classes are validated against it. Warnings are emitted for classes
+     * not found in the transfer description.
+     *
+     * @param ruleSet              the compiled rule set
+     * @param transferDescription  the compiled model's transfer description, or null to skip validation
+     * @return the generated model result
+     */
     public GeneratedModelResult generate(
         RuleSet ruleSet,
         ch.interlis.ili2c.metamodel.TransferDescription transferDescription
@@ -149,6 +216,16 @@ public final class ValidationModelGenerator {
         );
     }
 
+    /**
+     * Parses a scoped INTERLIS class name into model, topic, and class components.
+     *
+     * <p>Examples:
+     * <ul>
+     *   <li>{@code "Catalog.Topic.Dataset"} → model=Catalog, topic=Topic, className=Dataset</li>
+     *   <li>{@code "MyModel.Topic"} → model=MyModel, topic=Topic, className=""</li>
+     *   <li>{@code "MyModel"} → model=MyModel, topic="", className=""</li>
+     * </ul>
+     */
     ParsedName parseScopedName(String scopedName) {
         int firstDot = scopedName.indexOf('.');
         if (firstDot < 0) {
@@ -171,6 +248,9 @@ public final class ValidationModelGenerator {
         );
     }
 
+    /**
+     * Escapes backslashes and double quotes for use in INTERLIS string literals.
+     */
     static String escapeIliString(String s) {
         if (s == null) return "";
         return s
@@ -178,8 +258,14 @@ public final class ValidationModelGenerator {
             .replace("\"", "\\\"");
     }
 
+    /**
+     * The three components of a scoped INTERLIS class name.
+     */
     record ParsedName(String model, String topic, String className) {}
 
+    /**
+     * All information needed to generate a single constraint view.
+     */
     record RuleViewInfo(
         String viewName,
         RuleDefinition rule,

@@ -19,6 +19,42 @@ import ch.interlis.ilivalidatordesktop.validation.groovy.api.IliObject;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * The single generic INTERLIS function that dispatches to all Groovy rules.
+ *
+ * <p>Registered with ilivalidator as {@code GroovyValidationRuntime.check},
+ * this function is called from the generated INTERLIS constraint:
+ *
+ * <pre>{@code
+ * MANDATORY CONSTRAINT
+ *   GroovyValidationRuntime.check("title-present");
+ * }</pre>
+ *
+ * <h3>Execution flow</h3>
+ * <ol>
+ *   <li>Retrieve the {@link RuleRegistry} from ilivalidator {@link Settings}</li>
+ *   <li>Look up the rule by its ID from the function argument</li>
+ *   <li>Wrap the current {@link IomObject} as {@link IliObject}</li>
+ *   <li>Build or retrieve the {@link PooledValidationContext} (lazy, shared per run)</li>
+ *   <li>Execute {@code where} filter (if present) – skip evaluation on false</li>
+ *   <li>Execute {@code check} predicate – return boolean result as {@link Value}</li>
+ * </ol>
+ *
+ * <h3>Error handling</h3>
+ * Errors are logged via {@link LogEventFactory} and produce {@link Value#createUndefined()},
+ * which causes ilivalidator to report a validation error. This includes:
+ * <ul>
+ *   <li>Missing/wrong function arguments</li>
+ *   <li>Unknown rule ID</li>
+ *   <li>Exceptions in where/check closures</li>
+ *   <li>Unexpected runtime errors</li>
+ * </ul>
+ *
+ * <h3>Lifecycle</h3>
+ * One instance per plugin registration. The function is called once per object
+ * per constraint evaluation. The pooled context is built lazily on first use
+ * and reused across all rule evaluations in the same validation run.
+ */
 public final class GroovyCheckIoxPlugin implements InterlisFunction {
 
     private static final String CONTEXT_KEY = "GroovyValidation.pooledContext";
@@ -120,6 +156,11 @@ public final class GroovyCheckIoxPlugin implements InterlisFunction {
         }
     }
 
+    /**
+     * Returns the fully qualified INTERLIS function name.
+     *
+     * @return {@code "GroovyValidationRuntime.check"}
+     */
     @Override
     public String getQualifiedIliName() {
         return "GroovyValidationRuntime.check";

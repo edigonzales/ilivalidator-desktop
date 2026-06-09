@@ -21,14 +21,35 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * JSON-based communication protocol between the desktop GUI and the worker process.
+ *
+ * <p>Defines the message types, data transfer objects, and serialization logic
+ * for stdin/stdout communication with the separate JVM worker (see {@link WorkerProcessManager}).
+ *
+ * <h3>Message flow</h3>
+ * <pre>
+ * Desktop → Worker (stdin):  ValidateRequest (JSON)
+ * Worker  → Desktop (stdout): ProgressEvent (JSON, zero or more)
+ * Worker  → Desktop (stdout): ValidationResultMessage or WorkerErrorMessage (JSON)
+ * </pre>
+ *
+ * <h3>Protocol version</h3>
+ * Current version is {@value #PROTOCOL_VERSION}. The worker validates the version
+ * on startup and exits with code 2 on mismatch.
+ */
 public final class WorkerProtocol {
 
+    /** Current protocol version for version handshake. */
     static final String PROTOCOL_VERSION = "1.0";
 
     private WorkerProtocol() {}
 
     // --- Message types ---
 
+    /**
+     * Request sent from desktop to worker to initiate a validation run.
+     */
     public record ValidateRequest(
             String type,
             String protocolVersion,
@@ -44,6 +65,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Validation payload within a {@link ValidateRequest}.
+     */
     public record RequestPayload(
             List<String> dataFiles,
             List<RuleFileSpec> ruleFiles,
@@ -57,6 +81,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Reference to a Groovy rule file within a request.
+     */
     public record RuleFileSpec(
             String path,
             boolean enabled
@@ -64,6 +91,9 @@ public final class WorkerProtocol {
 
     // --- Worker output messages ---
 
+    /**
+     * Progress update emitted by the worker during validation.
+     */
     public record ProgressEvent(
             String type,
             String requestId,
@@ -79,6 +109,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Successful validation result from the worker.
+     */
     public record ValidationResultMessage(
             String type,
             String requestId,
@@ -94,6 +127,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Detailed result data within a {@link ValidationResultMessage}.
+     */
     public record ResultPayload(
             boolean ok,
             String startedAt,
@@ -105,6 +141,9 @@ public final class WorkerProtocol {
             List<SerializedDiagnostic> groovyDiagnostics
     ) {}
 
+    /**
+     * Serializable form of {@link ValidationMessage}.
+     */
     public record SerializedMessage(
             String severity,
             String message,
@@ -133,6 +172,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Serializable form of a compilation diagnostic.
+     */
     public record SerializedDiagnostic(
             String severity,
             String code,
@@ -167,6 +209,9 @@ public final class WorkerProtocol {
         }
     }
 
+    /**
+     * Error message from the worker.
+     */
     public record WorkerErrorMessage(
             String type,
             String requestId,
@@ -183,7 +228,7 @@ public final class WorkerProtocol {
         }
     }
 
-    // --- Gson instance with adapters ---
+    // --- Serialization helpers ---
 
     static final Gson GSON = new GsonBuilder()
             .registerTypeAdapter(ValidationRunResult.class, new ResultSerializer())

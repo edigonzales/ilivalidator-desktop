@@ -27,10 +27,39 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * Entry point for the worker JVM process.
+ *
+ * <p>Reads a {@link WorkerProtocol.ValidateRequest} from stdin, performs
+ * validation (including Groovy rule compilation and model generation),
+ * and writes progress events and a final result as JSON to stdout.
+ *
+ * <h3>Communication</h3>
+ * <ul>
+ *   <li><b>stdin:</b> reads a single JSON line containing a ValidateRequest</li>
+ *   <li><b>stdout:</b> writes progress events (optional) and a result or error message</li>
+ *   <li><b>stderr:</b> reserved for JVM diagnostics (not part of the protocol)</li>
+ *   <li><b>exit code:</b> 0 on success, 1 on startup error, 2 on protocol version mismatch</li>
+ * </ul>
+ *
+ * <h3>Startup</h3>
+ * Started by {@link WorkerProcessManager} with:
+ * <pre>
+ * java -cp <classpath> ... ch.interlis.ilivalidatordesktop.validation.groovy.worker.WorkerMain
+ * </pre>
+ *
+ * <p>The worker runs headless ({@code -Djava.awt.headless=true}) and uses only
+ * the classpath inherited from the parent desktop JVM.
+ */
 public final class WorkerMain {
 
     private WorkerMain() {}
 
+    /**
+     * Worker entry point. Reads request from stdin, runs validation, writes result to stdout.
+     *
+     * @param args not used
+     */
     public static void main(String[] args) {
         PrintWriter stdout = new PrintWriter(new OutputStreamWriter(System.out, StandardCharsets.UTF_8), true);
         BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));

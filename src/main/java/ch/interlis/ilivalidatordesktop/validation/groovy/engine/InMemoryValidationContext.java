@@ -14,6 +14,17 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
+/**
+ * An in-memory {@link ValidationContext} for testing without ilivalidator.
+ *
+ * <p>Objects are added programmatically via {@link #addObject(String, IliObject)}
+ * or {@link #addObjects(String, List)}. This implementation performs linear
+ * scans for existence and uniqueness checks (no attribute index is built),
+ * making it suitable for small test data sets.
+ *
+ * <p>For production use with large data sets, use {@link PooledValidationContext}
+ * which builds an attribute index for efficient unique/exists lookups.
+ */
 public class InMemoryValidationContext implements ValidationContext {
 
     private final Map<String, List<IliObject>> objectsByClass = new LinkedHashMap<>();
@@ -23,6 +34,12 @@ public class InMemoryValidationContext implements ValidationContext {
     public InMemoryValidationContext() {
     }
 
+    /**
+     * Adds a single object to this context.
+     *
+     * @param scopedClassName the INTERLIS class name
+     * @param object          the wrapped object
+     */
     public void addObject(String scopedClassName, IliObject object) {
         objectsByClass.computeIfAbsent(scopedClassName, k -> new ArrayList<>()).add(object);
         if (object.tid() != null) {
@@ -30,12 +47,21 @@ public class InMemoryValidationContext implements ValidationContext {
         }
     }
 
+    /**
+     * Adds multiple objects of the same class to this context.
+     *
+     * @param scopedClassName the INTERLIS class name
+     * @param objects         the list of wrapped objects
+     */
     public void addObjects(String scopedClassName, List<IliObject> objects) {
         for (IliObject obj : objects) {
             addObject(scopedClassName, obj);
         }
     }
 
+    /**
+     * Sets a named parameter for rule evaluation.
+     */
     public void setParameter(String name, Object value) {
         parameters.put(name, value);
     }

@@ -1,3 +1,6 @@
+// Gultige Regeldatei mit warning-Severity (statt mandatory/ERROR).
+// Erwartetes Ergebnis: Kompilierung erfolgreich, Regel mit WARNING-Severity.
+// Testet: warning()-Regeltyp.
 rules {
     warning('contact-recommended') {
         on 'Catalog.Topic.Dataset'
